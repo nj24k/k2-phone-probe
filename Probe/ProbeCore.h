@@ -1,6 +1,7 @@
 #ifndef PROBE_CORE_H
 #define PROBE_CORE_H
 #include <stdint.h>
+#include "K2Replay.h"
 
 typedef struct {
     uint64_t footprintBytes; // 0 means unavailable

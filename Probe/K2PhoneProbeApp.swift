@@ -11,6 +11,7 @@ struct K2PhoneProbeApp: App {
 
 private struct ProbeView: View {
     @State private var choosing = false
+    @State private var replay = false
     @State private var busy = false
     @State private var report = ""
     @State private var issue = ""
@@ -20,7 +21,7 @@ private struct ProbeView: View {
             Form {
                 Section {
                     Text("Measure this test app’s memory and how quickly your iPhone can read a local file. Nothing is uploaded or changed in Typixa.")
-                    Text("Does not run K2. A good result does not mean K2 fits or generates quickly.")
+                    Text("The optional K2 replay runs one frozen MLP branch, not the full model or chat.")
                         .font(.footnote).foregroundStyle(.secondary)
 #if targetEnvironment(simulator)
                     Text("Simulator readings do not represent iPhone hardware.")
@@ -30,11 +31,15 @@ private struct ProbeView: View {
                 Section("Test") {
                     Button("Check app memory") { report = snapshot() }
                         .disabled(busy)
-                    Button("Pick an on-device file") { choosing = true }
+                    Button("Pick an on-device file") { replay = false; choosing = true }
                         .disabled(busy)
                     Text("Use Files → On My iPhone. The test reads up to 256 MiB with a 1 MiB buffer. Keep the app open.")
                         .font(.footnote).foregroundStyle(.secondary)
-                    if busy { ProgressView("Reading sample…") }
+                    Button("Replay K2 test fixture") { replay = true; choosing = true }
+                        .disabled(busy)
+                    Text("For replay, choose the supplied .k2probe file saved On My iPhone.")
+                        .font(.footnote).foregroundStyle(.secondary)
+                    if busy { ProgressView(replay ? "Replaying K2 branch…" : "Reading sample…") }
                     if !issue.isEmpty { Text(issue).foregroundStyle(.secondary) }
                 }
                 if !report.isEmpty {
@@ -47,7 +52,7 @@ private struct ProbeView: View {
             }
             .navigationTitle("K2 Phone Probe")
         }
-        .fileImporter(isPresented: $choosing, allowedContentTypes: [.data]) { result in
+        .fileImporter(isPresented: $choosing, allowedContentTypes: replay ? [.item] : [.data]) { result in
             switch result {
             case .failure: issue = "Couldn’t open that file. Try a file saved On My iPhone."
             case .success(let url):
@@ -55,12 +60,12 @@ private struct ProbeView: View {
                     issue = "Choose a file saved On My iPhone."
                     return
                 }
-                read(url)
+                read(url, replay: replay)
             }
         }
     }
 
-    private func read(_ url: URL) {
+    private func read(_ url: URL, replay: Bool) {
         busy = true
         report = ""
         issue = ""
@@ -70,6 +75,12 @@ private struct ProbeView: View {
                 defer { if granted { url.stopAccessingSecurityScopedResource() } }
                 if (try? url.resourceValues(forKeys: [.isUbiquitousItemKey]))?.isUbiquitousItem == true {
                     return "Choose a fully local file under On My iPhone, not iCloud Drive."
+                }
+                if replay {
+                    guard url.pathExtension.lowercased() == "k2probe" else {
+                        return "Choose the supplied .k2probe fixture, not the sample video."
+                    }
+                    return url.withUnsafeFileSystemRepresentation { path in replaySummary(k2Replay(path)) }
                 }
                 let metrics = url.withUnsafeFileSystemRepresentation { path in
                     probeReadPath(path, 256 * 1_048_576, 5)
@@ -126,4 +137,30 @@ private func summary(_ r: ProbeResult) -> String {
     OS: \(ProcessInfo.processInfo.operatingSystemVersionString)
     Cached reads possible. No K2 inference.
     """
+}
+
+
+private func replaySummary(_ r: ReplayResult) -> String {
+    switch r.status {
+    case 0:
+        let matched = r.relativeL2 < 0.002 && r.cosine >= 0.999
+        return """
+        K2 Q4 branch replay (offline)
+        \(matched ? "Matches" : "Does not match") the fixture reference
+        Experts: \(r.experts)
+        Hidden / expert width: \(r.hidden) / \(r.width)
+        Fixture bytes: \(r.bytes)
+        Relative L2: \(String(format: "%.6f", r.relativeL2))
+        Cosine: \(String(format: "%.6f", r.cosine))
+        Total time: \(String(format: "%.3f s", r.seconds))
+        Highest sampled footprint: \(mib(r.peakFootprint))
+        Lowest sampled headroom: \(headroom(r.minHeadroom))
+        OS: \(ProcessInfo.processInfo.operatingSystemVersionString)
+        Frozen input and routing. Not full K2 inference.
+        """
+    case 2: return "Replay stopped at low or unavailable memory headroom."
+    case 3: return "Invalid or incomplete K2 replay fixture."
+    case 4: return "Replay exceeded its 15-second safety budget."
+    default: return "Couldn’t read the K2 replay fixture."
+    }
 }
