@@ -1,0 +1,31 @@
+# K2 Phone Probe
+
+A separate iPhone test app. It measures **this app's** process memory and samples the speed of reading a file stored on the phone. It does not run K2, determine if K2 fits, or modify Typixa. It needs no model download, account inside the probe, Wi-Fi, upload, dependencies, or Codex.
+
+## Install on your iPhone Air
+
+This is an **unsigned Xcode source project**, not a tap-to-install app. For a no-cost local install, use a Mac whose Xcode can connect to the iOS version on your iPhone.
+
+1. On the Mac, unzip the folder and open `K2PhoneProbe.xcodeproj` in Xcode. If needed, add your normal Apple Account under **Xcode → Settings → Apple Accounts**; paid membership isn't required to run on your own device.
+2. Select the **K2PhoneProbe** target → **Signing & Capabilities**. Leave **Automatically manage signing** on and choose your Personal Team or existing development team. If Xcode says the bundle ID is unavailable, change it to a unique ID for this probe only.
+3. Plug in the iPhone, unlock it, and follow the iPhone and Xcode trust/Developer Mode prompts if they appear. Select your iPhone as the run destination and press **Run**. For repeat measurements, launch **K2 Phone Probe** from the Home Screen after Xcode finishes installation; don't use a Simulator result as an iPhone result.
+4. Tap **Check app memory** for an immediate snapshot. For the read sample, tap **Pick an on-device file** and select a file from **On My iPhone**, not iCloud Drive. A 64–256 MiB video or other file already stored there works. Keep the app in the foreground, and optionally switch on Airplane Mode before measuring. The app reads the sample without modifying it. Tap **Share result** to send only the report, not the original file or filename.
+
+No source project alone can install this on an iPhone. A signing-capable Mac and iPhone pairing were unavailable here, so this app has not been built with Xcode, installed, or device-tested.
+
+## Copy a report into Dot chat
+
+After either test, touch and hold the text under **Result**. If selection handles appear, select the whole report, then tap **Copy**. Open Dot chat and paste the report. For a file-read report, add a note saying whether it was the first read or a repeat.
+
+## Results and limits
+
+- Baseline and after are sampled physical process footprint from Mach task info; the highest sampled footprint can miss between-sample spikes. Advisory headroom from Apple is dynamic, not a RAM cap or promise.
+- The read test uses a single buffer of no more than 1 MiB and reads at most 256 MiB. Its 5-second budget is checked between reads, not a hard interruption of an OS call. It stops at less than 512 MiB advisory headroom on a physical iPhone. That is a conservative probe guard, not the phone's limit.
+- The result is sequential read throughput, potentially from a cache. It does not simulate expert routing, Metal/accelerator buffers, token generation, battery use or actual K2 memory. Write down whether this was the first read or a repeat, and use the same file across comparisons.
+- To measure K2 later, use a real model build with the actual tensor layout and runtime. Separately record installed bytes, peak process footprint and time to first visible reply; test offline at both short and intended maximum context.
+
+References: [Apple: run on a physical device](https://developer.apple.com/documentation/xcode/running-your-app-on-simulated-or-physical-devices), [Developer Mode](https://developer.apple.com/documentation/xcode/enabling-developer-mode-on-a-device), [advisory memory API](https://developer.apple.com/documentation/os/os_proc_available_memory).
+
+## Portable checks
+
+From this directory: `sh tests/run.sh`. This checks the actual C reader on Linux, not the Apple-specific APIs, UI, provisioning or iPhone behavior.

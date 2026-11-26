@@ -1,0 +1,51 @@
+workflows:
+  probe-simulator:
+    name: K2 Phone Probe simulator check
+    instance_type: mac_mini_m2
+    max_build_duration: 12
+    environment:
+      xcode: latest
+    scripts:
+      - name: Check the reader and build the simulator app
+        script: |
+          set -euo pipefail
+          sw_vers
+          xcodebuild -version
+          xcodebuild -showsdks
+          sh tests/run.sh
+          xcodebuild -project K2PhoneProbe.xcodeproj -scheme K2PhoneProbe \
+            -configuration Debug -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath build CODE_SIGNING_ALLOWED=NO build
+      - name: Launch and capture the probe in light and dark appearance
+        script: |
+          set -euo pipefail
+          device=$(xcrun simctl list devices available --json | python3 -c '
+          import json
+          import sys
+
+          runtimes = json.load(sys.stdin)["devices"]
+          ios = {name.split("iOS-")[-1]: devices for name, devices in runtimes.items() if "iOS-" in name}
+          for version in sorted(ios, key=lambda version: tuple(map(int, version.split("-"))), reverse=True):
+              phones = [device for device in ios[version] if device["name"].startswith("iPhone")]
+              if phones:
+                  phone = next((device for device in phones if device["name"].startswith("iPhone Air")), phones[0])
+                  print(phone["udid"])
+                  break
+          else:
+              sys.exit("No available iPhone simulator")
+          ')
+          mkdir -p artifacts
+          xcrun simctl bootstatus "$device" -b
+          xcrun simctl status_bar "$device" override --time '9:41' --dataNetwork wifi \
+            --wifiMode active --wifiBars 3 --cellularMode active --cellularBars 4 \
+            --batteryState unplugged --batteryLevel 100
+          xcrun simctl install "$device" build/Build/Products/Debug-iphonesimulator/K2PhoneProbe.app
+          xcrun simctl ui "$device" appearance light
+          xcrun simctl launch "$device" com.nj24k.k2phoneprobe
+          sleep 2
+          xcrun simctl io "$device" screenshot artifacts/probe-light.png
+          xcrun simctl ui "$device" appearance dark
+          sleep 2
+          xcrun simctl io "$device" screenshot artifacts/probe-dark.png
+    artifacts:
+      - artifacts/*.png

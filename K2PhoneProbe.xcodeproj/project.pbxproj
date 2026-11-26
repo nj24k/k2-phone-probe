@@ -1,0 +1,156 @@
+// !$*UTF8*$!
+{
+    archiveVersion = 1;
+    classes = {};
+    objectVersion = 56;
+    objects = {
+        1A0000000000000000000001 = {
+            isa = PBXProject;
+            attributes = {
+                LastSwiftUpdateCheck = 1600;
+                LastUpgradeCheck = 1600;
+                TargetAttributes = {
+                    1A0000000000000000000002 = { CreatedOnToolsVersion = 16.0; ProvisioningStyle = Automatic; };
+                };
+            };
+            buildConfigurationList = 1A0000000000000000000003;
+            compatibilityVersion = "Xcode 14.0";
+            developmentRegion = en;
+            hasScannedForEncodings = 0;
+            knownRegions = (en, Base);
+            mainGroup = 1A0000000000000000000004;
+            productRefGroup = 1A0000000000000000000005;
+            projectDirPath = "";
+            projectRoot = "";
+            targets = (1A0000000000000000000002);
+        };
+        1A0000000000000000000002 = {
+            isa = PBXNativeTarget;
+            buildConfigurationList = 1A0000000000000000000006;
+            buildPhases = (1A0000000000000000000007, 1A0000000000000000000008, 1A0000000000000000000009);
+            buildRules = ();
+            dependencies = ();
+            name = K2PhoneProbe;
+            productName = K2PhoneProbe;
+            productReference = 1A000000000000000000000A;
+            productType = "com.apple.product-type.application";
+        };
+        1A0000000000000000000003 = {
+            isa = XCConfigurationList;
+            buildConfigurations = (1A000000000000000000000B, 1A000000000000000000000C);
+            defaultConfigurationIsVisible = 0;
+            defaultConfigurationName = Release;
+        };
+        1A0000000000000000000004 = {
+            isa = PBXGroup;
+            children = (1A000000000000000000000D, 1A0000000000000000000005);
+            sourceTree = "<group>";
+        };
+        1A0000000000000000000005 = {
+            isa = PBXGroup;
+            children = (1A000000000000000000000A);
+            name = Products;
+            sourceTree = "<group>";
+        };
+        1A0000000000000000000006 = {
+            isa = XCConfigurationList;
+            buildConfigurations = (1A000000000000000000000E, 1A000000000000000000000F);
+            defaultConfigurationIsVisible = 0;
+            defaultConfigurationName = Release;
+        };
+        1A0000000000000000000007 = {
+            isa = PBXSourcesBuildPhase;
+            buildActionMask = 2147483647;
+            files = (1A0000000000000000000010, 1A0000000000000000000011);
+            runOnlyForDeploymentPostprocessing = 0;
+        };
+        1A0000000000000000000008 = { isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+        1A0000000000000000000009 = { isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (1A0000000000000000000015); runOnlyForDeploymentPostprocessing = 0; };
+        1A000000000000000000000A = {
+            isa = PBXFileReference;
+            explicitFileType = wrapper.application;
+            includeInIndex = 0;
+            path = K2PhoneProbe.app;
+            sourceTree = BUILT_PRODUCTS_DIR;
+        };
+        1A000000000000000000000B = {
+            isa = XCBuildConfiguration;
+            name = Debug;
+            buildSettings = {
+                CLANG_ENABLE_MODULES = YES;
+                GCC_C_LANGUAGE_STANDARD = gnu11;
+                IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+                SDKROOT = iphoneos;
+                SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+            };
+        };
+        1A000000000000000000000C = {
+            isa = XCBuildConfiguration;
+            name = Release;
+            buildSettings = {
+                CLANG_ENABLE_MODULES = YES;
+                GCC_C_LANGUAGE_STANDARD = gnu11;
+                IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+                SDKROOT = iphoneos;
+                SWIFT_COMPILATION_MODE = wholemodule;
+                SWIFT_OPTIMIZATION_LEVEL = "-O";
+            };
+        };
+        1A000000000000000000000D = {
+            isa = PBXGroup;
+            children = (1A0000000000000000000012, 1A0000000000000000000013, 1A0000000000000000000014, 1A0000000000000000000016);
+            path = Probe;
+            sourceTree = "<group>";
+        };
+        1A000000000000000000000E = {
+            isa = XCBuildConfiguration;
+            name = Debug;
+            buildSettings = {
+                ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+                CODE_SIGN_STYLE = Automatic;
+                CURRENT_PROJECT_VERSION = 1;
+                GENERATE_INFOPLIST_FILE = YES;
+                INFOPLIST_KEY_CFBundleDisplayName = "K2 Phone Probe";
+                INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
+                INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+                INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+                MARKETING_VERSION = 1.0;
+                PRODUCT_BUNDLE_IDENTIFIER = com.nj24k.k2phoneprobe;
+                PRODUCT_NAME = "$(TARGET_NAME)";
+                SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+                SWIFT_OBJC_BRIDGING_HEADER = Probe/ProbeCore.h;
+                SWIFT_VERSION = 5.0;
+                TARGETED_DEVICE_FAMILY = 1;
+            };
+        };
+        1A000000000000000000000F = {
+            isa = XCBuildConfiguration;
+            name = Release;
+            buildSettings = {
+                ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+                CODE_SIGN_STYLE = Automatic;
+                CURRENT_PROJECT_VERSION = 1;
+                GENERATE_INFOPLIST_FILE = YES;
+                INFOPLIST_KEY_CFBundleDisplayName = "K2 Phone Probe";
+                INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
+                INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+                INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+                MARKETING_VERSION = 1.0;
+                PRODUCT_BUNDLE_IDENTIFIER = com.nj24k.k2phoneprobe;
+                PRODUCT_NAME = "$(TARGET_NAME)";
+                SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+                SWIFT_OBJC_BRIDGING_HEADER = Probe/ProbeCore.h;
+                SWIFT_VERSION = 5.0;
+                TARGETED_DEVICE_FAMILY = 1;
+            };
+        };
+        1A0000000000000000000010 = { isa = PBXBuildFile; fileRef = 1A0000000000000000000012; };
+        1A0000000000000000000011 = { isa = PBXBuildFile; fileRef = 1A0000000000000000000013; };
+        1A0000000000000000000012 = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = K2PhoneProbeApp.swift; sourceTree = "<group>"; };
+        1A0000000000000000000013 = { isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = ProbeCore.c; sourceTree = "<group>"; };
+        1A0000000000000000000014 = { isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = ProbeCore.h; sourceTree = "<group>"; };
+        1A0000000000000000000015 = { isa = PBXBuildFile; fileRef = 1A0000000000000000000016; };
+        1A0000000000000000000016 = { isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+    };
+    rootObject = 1A0000000000000000000001;
+}
