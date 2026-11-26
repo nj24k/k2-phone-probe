@@ -36,9 +36,6 @@ workflows:
           ')
           mkdir -p artifacts
           xcrun simctl bootstatus "$device" -b
-          xcrun simctl status_bar "$device" override --time '9:41' --dataNetwork wifi \
-            --wifiMode active --wifiBars 3 --cellularMode active --cellularBars 4 \
-            --batteryState unplugged --batteryLevel 100
           xcrun simctl install "$device" build/Build/Products/Debug-iphonesimulator/K2PhoneProbe.app
           xcrun simctl ui "$device" appearance light
           xcrun simctl launch "$device" com.nj24k.k2phoneprobe
