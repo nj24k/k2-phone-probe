@@ -49,3 +49,36 @@ workflows:
           xcrun simctl io "$device" screenshot artifacts/probe-dark.png
     artifacts:
       - artifacts/*.png
+
+  probe-internal-testflight:
+    name: K2 Phone Probe internal TestFlight
+    instance_type: mac_mini_m2
+    max_build_duration: 12
+    integrations:
+      app_store_connect: Typixa Apple
+    environment:
+      xcode: latest
+      ios_signing:
+        distribution_type: app_store
+        bundle_identifier: com.nj24k.k2phoneprobe
+    scripts:
+      - name: Sign and package the internal TestFlight build
+        script: |
+          set -euo pipefail
+          sw_vers
+          xcodebuild -version
+          xcodebuild -showsdks
+          export_options="$CM_BUILD_DIR/export_options.plist"
+          xcode-project use-profiles --project K2PhoneProbe.xcodeproj \
+            --export-options-plist "$export_options" \
+            --custom-export-options='{"testFlightInternalTestingOnly": true, "manageAppVersionAndBuildNumber": false}'
+          test "$(plutil -extract testFlightInternalTestingOnly raw -o - "$export_options")" = true
+          xcode-project build-ipa --project K2PhoneProbe.xcodeproj \
+            --scheme K2PhoneProbe --export-options-plist "$export_options"
+    artifacts:
+      - build/ios/ipa/*.ipa
+      - /tmp/xcodebuild_logs/*.log
+    publishing:
+      app_store_connect:
+        auth: integration
+        submit_to_app_store: false
