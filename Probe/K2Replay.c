@@ -44,7 +44,12 @@ static int matvec(FILE *f,const float *x,unsigned cols,float *y,unsigned rows,Re
     unsigned count=(cols+127)/128;
     for(unsigned i=0;i<rows;i++) {
         if((i&255)==0) {int s=budget(r,t); if(s)return s;}
-        if(fread(groups,68,count,f)!=count) return 1;
+        double readStart=now();
+        size_t got=fread(groups,68,count,f);
+        double mathStart=now();
+        if(got!=count) return 1;
+        if(readStart<0||mathStart<readStart) return 4;
+        r->weightReadSeconds+=mathStart-readStart;
         float sum=0;
         for(unsigned g=0;g<count;g++) {
             const unsigned char *p=groups+68*g;
@@ -60,6 +65,9 @@ static int matvec(FILE *f,const float *x,unsigned cols,float *y,unsigned rows,Re
         }
         if(!isfinite(sum))return 3;
         y[i]=sum;
+        double mathEnd=now();
+        if(mathEnd<mathStart) return 4;
+        r->matvecSeconds+=mathEnd-mathStart;
     }
     return 0;
 }
