@@ -39,9 +39,38 @@ static int budget(ReplayResult *r,double start) {
     double t=now();
     return t<0 || t-start>15 ? 4:0;
 }
-static int matvec(FILE *f,const float *x,unsigned cols,float *y,unsigned rows,ReplayResult *r,double t) {
+typedef uint32_t u4 __attribute__((vector_size(16)));
+typedef float f4 __attribute__((vector_size(16)));
+static float vecdot(const unsigned char *p,const f4 *even,const f4 *odd) {
+    const u4 shift={0,8,16,24};
+    const u4 mask={15,15,15,15};
+    const f4 zero={7.5f,7.5f,7.5f,7.5f};
+    f4 a={0},b={0};
+    for(unsigned k=0;k<16;k++) {
+        uint32_t word=le32(p+4*k);
+        u4 all={word,word,word,word};
+        u4 q=all>>shift;
+        a+=(__builtin_convertvector(q&mask,f4)-zero)*even[k];
+        b+=(__builtin_convertvector((q>>4)&mask,f4)-zero)*odd[k];
+    }
+    f4 c=a+b;
+    return (c[0]+c[1])+(c[2]+c[3]);
+}
+static int matvec(FILE *f,const float *x,unsigned cols,float *y,unsigned rows,ReplayResult *r,double t,int vector) {
     unsigned char groups[68*64];
     unsigned count=(cols+127)/128;
+    f4 even[1024],odd[1024];
+    if(vector) {
+        double begin=now();
+        for(unsigned i=0;i<cols/8;i++) {
+            const float *a=x+8*i;
+            even[i]=(f4){a[0],a[2],a[4],a[6]};
+            odd[i]=(f4){a[1],a[3],a[5],a[7]};
+        }
+        double end=now();
+        if(begin<0||end<begin) return 4;
+        r->matvecSeconds+=end-begin;
+    }
     for(unsigned i=0;i<rows;i++) {
         if((i&255)==0) {int s=budget(r,t); if(s)return s;}
         double readStart=now();
@@ -57,7 +86,8 @@ static int matvec(FILE *f,const float *x,unsigned cols,float *y,unsigned rows,Re
             if(!isfinite(scale)||scale<0) return 3;
             unsigned n=cols-g*128; if(n>128)n=128;
             float dot=0;
-            for(unsigned j=0;j<n;j++) {
+            if(vector&&n==128) dot=vecdot(p+4,even+16*g,odd+16*g);
+            else for(unsigned j=0;j<n;j++) {
                 unsigned q=(p[4+j/2]>>(4*(j%2)))&15;
                 dot+=((float)q-7.5f)*x[g*128+j];
             }
@@ -71,7 +101,7 @@ static int matvec(FILE *f,const float *x,unsigned cols,float *y,unsigned rows,Re
     }
     return 0;
 }
-ReplayResult k2Replay(const char *path) {
+static ReplayResult replay(const char *path,int vector) {
     ReplayResult r={.status=1};
     if(!path)return r;
     int fd=open(path,O_RDONLY|O_NONBLOCK|O_CLOEXEC);
@@ -105,9 +135,9 @@ ReplayResult k2Replay(const char *path) {
         ids[k]=le32(p);
         if((k==0&&(ids[k]!=UINT32_MAX||weight!=1))||(k>0&&ids[k]>=384)){r.status=3;goto done;}
         for(unsigned j=0;j<k;j++) if(ids[j]==ids[k]){r.status=3;goto done;}
-        if((r.status=matvec(f,x,h,g,w,&r,start))||(r.status=matvec(f,x,h,u,w,&r,start)))goto done;
+        if((r.status=matvec(f,x,h,g,w,&r,start,vector))||(r.status=matvec(f,x,h,u,w,&r,start,vector)))goto done;
         for(unsigned i=0;i<w;i++) g[i]=(g[i]/(1+expf(-g[i])))*u[i];
-        if((r.status=matvec(f,g,w,out,h,&r,start)))goto done;
+        if((r.status=matvec(f,g,w,out,h,&r,start,vector)))goto done;
         for(unsigned i=0;i<h;i++)sum[i]+=weight*out[i];
     }
     double delta=0,ref=0,dot=0,mag=0;
@@ -124,3 +154,6 @@ done:
     if(start>=0){double t=now();if(t>=start)r.seconds=t-start;}
     free(mem);fclose(f);return r;
 }
+
+ReplayResult k2Replay(const char *path) { return replay(path,0); }
+ReplayResult k2ReplayVector(const char *path) { return replay(path,1); }

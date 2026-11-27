@@ -35,11 +35,11 @@ private struct ProbeView: View {
                         .disabled(busy)
                     Text("Use Files → On My iPhone. The test reads up to 256 MiB with a 1 MiB buffer. Keep the app open.")
                         .font(.footnote).foregroundStyle(.secondary)
-                    Button("Replay K2 test fixture") { replay = true; choosing = true }
+                    Button("Compare K2 replay speeds") { replay = true; choosing = true }
                         .disabled(busy)
                     Text("For replay, choose the supplied .k2probe file saved On My iPhone.")
                         .font(.footnote).foregroundStyle(.secondary)
-                    if busy { ProgressView(replay ? "Replaying K2 branch…" : "Reading sample…") }
+                    if busy { ProgressView(replay ? "Comparing K2 replay speeds…" : "Reading sample…") }
                     if !issue.isEmpty { Text(issue).foregroundStyle(.secondary) }
                 }
                 if !report.isEmpty {
@@ -80,7 +80,17 @@ private struct ProbeView: View {
                     guard url.pathExtension.lowercased() == "k2probe" else {
                         return "Choose the supplied .k2probe fixture, not the sample video."
                     }
-                    return url.withUnsafeFileSystemRepresentation { path in replaySummary(k2Replay(path)) }
+                    return url.withUnsafeFileSystemRepresentation { path in
+                        let baseline = k2Replay(path)
+                        guard baseline.status == 0, matchesReference(baseline) else {
+                            return "Scalar baseline stopped or failed reference check.\n" + replaySummary(baseline)
+                        }
+                        let vector = k2ReplayVector(path)
+                        guard vector.status == 0 else {
+                            return "Scalar baseline passed. Vector run stopped.\n" + replaySummary(vector)
+                        }
+                        return comparisonSummary(baseline, vector)
+                    }
                 }
                 let metrics = url.withUnsafeFileSystemRepresentation { path in
                     probeReadPath(path, 256 * 1_048_576, 5)
@@ -166,4 +176,33 @@ private func replaySummary(_ r: ReplayResult) -> String {
     case 4: return "Replay exceeded its 15-second safety budget."
     default: return "Couldn’t read the K2 replay fixture."
     }
+}
+
+private func matchesReference(_ r: ReplayResult) -> Bool {
+    r.status == 0 && r.relativeL2 < 0.002 && r.cosine >= 0.999
+}
+
+private func comparisonSummary(_ a: ReplayResult, _ b: ReplayResult) -> String {
+    let sameFixture = a.bytes == b.bytes && a.experts == b.experts &&
+        a.hidden == b.hidden && a.width == b.width
+    let passed = sameFixture && matchesReference(a) && matchesReference(b)
+    let speedup = passed && b.matvecSeconds > 0
+        ? String(format: "%.2f×", a.matvecSeconds / b.matvecSeconds) : "unavailable"
+    return """
+    K2 Q4 scalar vs vector (offline)
+    \(passed ? "Both match the fixture reference" : "Comparison failed reference check")
+    Fixture bytes: \(a.bytes)
+    Experts: \(a.experts)
+    Scalar math: \(String(format: "%.3f s", a.matvecSeconds))
+    Vector math: \(String(format: "%.3f s", b.matvecSeconds))
+    Matrix speedup: \(speedup)
+    Scalar / vector reads: \(String(format: "%.3f / %.3f s", a.weightReadSeconds, b.weightReadSeconds))
+    Scalar / vector total: \(String(format: "%.3f / %.3f s", a.seconds, b.seconds))
+    Vector L2 / cosine: \(String(format: "%.6g / %.6f", b.relativeL2, b.cosine))
+    Scalar / vector peak footprint: \(mib(a.peakFootprint)) / \(mib(b.peakFootprint))
+    Lowest sampled headroom: \(headroom(min(a.minHeadroom, b.minHeadroom)))
+    OS: \(ProcessInfo.processInfo.operatingSystemVersionString)
+    Scalar first; file cache may affect read or total time.
+    Frozen input and routing. Not full K2 inference.
+    """
 }

@@ -9,4 +9,5 @@ typedef struct {
     uint64_t bytes, peakFootprint, minHeadroom;
 } ReplayResult;
 ReplayResult k2Replay(const char *path);
+ReplayResult k2ReplayVector(const char *path);
 #endif
