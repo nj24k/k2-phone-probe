@@ -12,6 +12,7 @@ workflows:
           sw_vers
           xcodebuild -version
           xcodebuild -showsdks
+          sh ci/fetch-llama.sh
           sh tests/run.sh
           xcodebuild -project K2PhoneProbe.xcodeproj -scheme K2PhoneProbe \
             -configuration Debug -destination 'generic/platform=iOS Simulator' \
@@ -65,6 +66,7 @@ workflows:
           sw_vers
           xcodebuild -version
           xcodebuild -showsdks
+          sh ci/fetch-llama.sh
           export_options="$CM_BUILD_DIR/export_options.plist"
           xcode-project use-profiles --project K2PhoneProbe.xcodeproj \
             --export-options-plist "$export_options" \

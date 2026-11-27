@@ -27,7 +27,7 @@
         1A0000000000000000000002 = {
             isa = PBXNativeTarget;
             buildConfigurationList = 1A0000000000000000000006;
-            buildPhases = (1A0000000000000000000007, 1A0000000000000000000008, 1A0000000000000000000009);
+            buildPhases = (1A0000000000000000000007, 1A0000000000000000000008, 1A0000000000000000000009, 1A0000000000000000000020);
             buildRules = ();
             dependencies = ();
             name = K2PhoneProbe;
@@ -43,7 +43,7 @@
         };
         1A0000000000000000000004 = {
             isa = PBXGroup;
-            children = (1A000000000000000000000D, 1A0000000000000000000005);
+            children = (1A000000000000000000000D, 1A0000000000000000000005, 1A0000000000000000000021, 1A0000000000000000000027);
             sourceTree = "<group>";
         };
         1A0000000000000000000005 = {
@@ -61,11 +61,11 @@
         1A0000000000000000000007 = {
             isa = PBXSourcesBuildPhase;
             buildActionMask = 2147483647;
-            files = (1A0000000000000000000010, 1A0000000000000000000011, 1A0000000000000000000017);
+            files = (1A0000000000000000000010, 1A0000000000000000000011, 1A0000000000000000000017, 1A0000000000000000000026);
             runOnlyForDeploymentPostprocessing = 0;
         };
-        1A0000000000000000000008 = { isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
-        1A0000000000000000000009 = { isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (1A0000000000000000000015); runOnlyForDeploymentPostprocessing = 0; };
+        1A0000000000000000000008 = { isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (1A0000000000000000000022); runOnlyForDeploymentPostprocessing = 0; };
+        1A0000000000000000000009 = { isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (1A0000000000000000000015, 1A0000000000000000000028); runOnlyForDeploymentPostprocessing = 0; };
         1A000000000000000000000A = {
             isa = PBXFileReference;
             explicitFileType = wrapper.application;
@@ -98,7 +98,7 @@
         };
         1A000000000000000000000D = {
             isa = PBXGroup;
-            children = (1A0000000000000000000012, 1A0000000000000000000013, 1A0000000000000000000014, 1A0000000000000000000016, 1A0000000000000000000018, 1A0000000000000000000019);
+            children = (1A0000000000000000000012, 1A0000000000000000000013, 1A0000000000000000000014, 1A0000000000000000000016, 1A0000000000000000000018, 1A0000000000000000000019, 1A0000000000000000000025);
             path = Probe;
             sourceTree = "<group>";
         };
@@ -108,7 +108,8 @@
             buildSettings = {
                 ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
                 CODE_SIGN_STYLE = Automatic;
-                CURRENT_PROJECT_VERSION = 4;
+                CURRENT_PROJECT_VERSION = 5;
+                LD_RUNPATH_SEARCH_PATHS = ("$(inherited)", "@executable_path/Frameworks");
                 GENERATE_INFOPLIST_FILE = YES;
                 INFOPLIST_KEY_CFBundleDisplayName = "K2 Phone Probe";
                 INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
@@ -129,7 +130,8 @@
             buildSettings = {
                 ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
                 CODE_SIGN_STYLE = Automatic;
-                CURRENT_PROJECT_VERSION = 4;
+                CURRENT_PROJECT_VERSION = 5;
+                LD_RUNPATH_SEARCH_PATHS = ("$(inherited)", "@executable_path/Frameworks");
                 GENERATE_INFOPLIST_FILE = YES;
                 INFOPLIST_KEY_CFBundleDisplayName = "K2 Phone Probe";
                 INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
@@ -154,6 +156,14 @@
         1A0000000000000000000017 = { isa = PBXBuildFile; fileRef = 1A0000000000000000000018; };
         1A0000000000000000000018 = { isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = K2Replay.c; sourceTree = "<group>"; };
         1A0000000000000000000019 = { isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = K2Replay.h; sourceTree = "<group>"; };
+        1A0000000000000000000020 = { isa = PBXCopyFilesBuildPhase; buildActionMask = 2147483647; dstPath = ""; dstSubfolderSpec = 10; files = (1A0000000000000000000023); name = "Embed Frameworks"; runOnlyForDeploymentPostprocessing = 0; };
+        1A0000000000000000000021 = { isa = PBXFileReference; lastKnownFileType = wrapper.xcframework; path = Frameworks/llama.xcframework; sourceTree = SOURCE_ROOT; };
+        1A0000000000000000000022 = { isa = PBXBuildFile; fileRef = 1A0000000000000000000021; };
+        1A0000000000000000000023 = { isa = PBXBuildFile; fileRef = 1A0000000000000000000021; settings = { ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy); }; };
+        1A0000000000000000000025 = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QwenProbe.swift; sourceTree = "<group>"; };
+        1A0000000000000000000026 = { isa = PBXBuildFile; fileRef = 1A0000000000000000000025; };
+        1A0000000000000000000027 = { isa = PBXFileReference; lastKnownFileType = text; path = Frameworks/llama-LICENSE.txt; sourceTree = SOURCE_ROOT; };
+        1A0000000000000000000028 = { isa = PBXBuildFile; fileRef = 1A0000000000000000000027; };
     };
     rootObject = 1A0000000000000000000001;
 }

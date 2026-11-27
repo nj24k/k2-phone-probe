@@ -28,6 +28,10 @@ private struct ProbeView: View {
                         .font(.footnote).foregroundStyle(.secondary)
 #endif
                 }
+                Section("Model") {
+                    NavigationLink("Qwen 4B Offline") { QwenProbeView() }
+                        .disabled(busy)
+                }
                 Section("Test") {
                     Button("Check app memory") { report = snapshot() }
                         .disabled(busy)
