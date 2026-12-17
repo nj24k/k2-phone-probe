@@ -70,7 +70,7 @@ struct QwenProbeView: View {
     private func download() {
         busy = true; status = "Downloading Typixa v2 (2.7 GB)… keep app open."
         Task {
-            let r = await Task.detached(priority: .userInitiated) { () -> String in
+            let r = await Task.detached(priority: .userInitiated) { () async -> String in
                 let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
                 let dest = docs.appendingPathComponent("typixa-v2.gguf")
                 if FileManager.default.fileExists(atPath: dest.path) { return engine.load(dest) }
@@ -84,7 +84,7 @@ struct QwenProbeView: View {
                         try? out.close(); try? FileManager.default.removeItem(at: dest)
                         return "Model download failed (\(part)). Check Wi-Fi and retry."
                     }
-                    out.write(data)
+                    try? out.write(contentsOf: data)
                 }
                 try? out.close()
                 return engine.load(dest)
