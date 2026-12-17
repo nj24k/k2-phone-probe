@@ -78,11 +78,11 @@ struct QwenProbeView: View {
                 guard let out = try? FileHandle(forWritingTo: dest) else { return "Could not create model file." }
                 for part in ["part-aa", "part-ab"] {
                     let url = URL(string: "https://github.com/nj24k/k2-phone-probe/releases/download/v2-model/\(part)")!
-                    guard let (tmp, resp) = try? await URLSession.shared.download(from: url),
+                    guard let (tmp, resp) = try? await { let c = URLSessionConfiguration.default; c.allowsCellularAccess = true; c.waitsForConnectivity = true; c.timeoutIntervalForResource = 3600; return URLSession(configuration: c) }().download(from: url),
                           (resp as? HTTPURLResponse)?.statusCode == 200,
                           let data = try? Data(contentsOf: tmp) else {
                         try? out.close(); try? FileManager.default.removeItem(at: dest)
-                        return "Model download failed (\(part)). Check Wi-Fi and retry."
+                        return "Model download failed (\(part)). Check connection and retry."
                     }
                     try? out.write(contentsOf: data)
                 }
