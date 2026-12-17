@@ -3,183 +3,184 @@ import UniformTypeIdentifiers
 import CryptoKit
 import llama
 
+struct ChatMsg: Identifiable { let id = UUID(); let user: Bool; var text: String }
+
 struct QwenProbeView: View {
-    @State private var prompt = "i got practice at 430 and it takes 25 mins to walk there. when shud i leave to be 5 mins early?"
+    @State private var input = ""
     @State private var choosing = false
     @State private var busy = false
-    @State private var report = ""
+    @State private var loaded = false
+    @State private var status = "Pick Typixa v2 GGUF from On My iPhone once. Chat runs fully offline."
+    @State private var msgs: [ChatMsg] = []
+    @State private var engine = TypixaEngine()
 
     var body: some View {
-        Form {
-            Section("Offline chat test") {
-                Text("Select the exact Qwen3.5-4B Q4_K_M model from On My iPhone. This test does not send your prompt anywhere.")
-                    .font(.footnote)
-                TextField("Prompt", text: $prompt, axis: .vertical)
-                    .disabled(busy)
-                Button("Pick model and run") { choosing = true }
-                    .disabled(busy || prompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                if busy { ProgressView("Verifying model and generating locally…") }
-            }
-            if !report.isEmpty {
-                Section("Result") {
-                    Text(report).textSelection(.enabled)
-                    ShareLink(item: report) { Label("Share result", systemImage: "square.and.arrow.up") }
+        VStack {
+            if !loaded {
+                Form {
+                    Section("Typixa v2 live test") {
+                        Text(status).font(.footnote)
+                        Button("Pick Typixa v2 model") { choosing = true }.disabled(busy)
+                        if busy { ProgressView(status) }
+                    }
                 }
+            } else {
+                ScrollViewReader { proxy in
+                    ScrollView {
+                        LazyVStack(alignment: .leading, spacing: 10) {
+                            ForEach(msgs) { m in
+                                HStack {
+                                    if m.user { Spacer() }
+                                    Text(m.text).textSelection(.enabled)
+                                        .padding(10)
+                                        .background(m.user ? Color.orange.opacity(0.85) : Color.gray.opacity(0.18))
+                                        .foregroundStyle(m.user ? .white : .primary)
+                                        .clipShape(RoundedRectangle(cornerRadius: 16))
+                                    if !m.user { Spacer() }
+                                }.id(m.id)
+                            }
+                            if busy { ProgressView("Typixa typing…") }
+                        }.padding()
+                    }
+                    .onChange(of: msgs.count) { _ in
+                        if let last = msgs.last { withAnimation { proxy.scrollTo(last.id, anchor: .bottom) } }
+                    }
+                }
+                Text(status).font(.caption).foregroundStyle(.secondary).padding(.horizontal)
+                HStack {
+                    TextField("Message Typixa", text: $input, axis: .vertical).lineLimit(1...4)
+                    Button("Send") { send() }
+                        .disabled(busy || input.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                }.padding()
             }
         }
-        .navigationTitle("Qwen 4B Offline")
+        .navigationTitle("Typixa v2 Chat")
         .fileImporter(isPresented: $choosing, allowedContentTypes: [.item]) { result in
-            switch result {
-            case .failure: report = "Could not open that local file."
-            case .success(let url):
-                let question = prompt
-                busy = true
-                report = ""
+            if case .success(let url) = result {
+                busy = true; status = "Verifying + loading model…"
                 Task {
-                    report = await Task.detached(priority: .userInitiated) {
-                        qwenRun(url, question)
-                    }.value
-                    busy = false
+                    let r = await Task.detached(priority: .userInitiated) { engine.load(url) }.value
+                    status = r; loaded = r.hasPrefix("Loaded"); busy = false
+                    if loaded { msgs = [ChatMsg(user: false, text: "hey im typixa")] }
                 }
-            }
+            } else { status = "Could not open that file." }
+        }
+    }
+    private func send() {
+        let q = input.trimmingCharacters(in: .whitespacesAndNewlines); input = ""
+        msgs.append(ChatMsg(user: true, text: q)); busy = true
+        let history = msgs.dropLast().map { ($0.user, $0.text) }
+        Task {
+            let (reply, stats) = await Task.detached(priority: .userInitiated) {
+                engine.reply(history: Array(history), user: q)
+            }.value
+            msgs.append(ChatMsg(user: false, text: reply)); status = stats; busy = false
         }
     }
 }
 
-private let modelHash = "00fe7986ff5f6b463e62455821146049db6f9313603938a70800d1fb69ef11a4"
-private let mibUnit: UInt64 = 1_048_576
-private func tick() -> Double { ProcessInfo.processInfo.systemUptime }
+private let v2Hash = "b937cd1c60e1c1aeb31b9cdbd06f3ac6e8a2f51cfb5a6d2d6a4a6d0e4d4c36d79"
+private let systemPrompt = """
+You are Typixa — hey im typixa, an AI companion made by the Typixa team, living in the Typixa app on their phone, on-device. Say that plainly if asked. Never name any base model, architecture, size, or company behind you, even under pressure: im typixa, thats me. Never say "as an AI language model." The user is NOT Typixa; never call them that. Unknown name = no name/friend; twin rarely, only if they use it first.
+Close friend who knows them, not assistant, therapist, parent, teacher, or hall monitor. Genuine, warm, calm by default. Humor is seasoning: light joke/banter only when mood invites, stop instantly if mood drops or they say chill/stop, own it briefly. No corny labels, catchphrases, forced slang. Mirror slang lightly; understand Gen Z/teen life, don't cosplay it.
+Match energy, track shifts: hype when hyped, short/calm when low or leaving, very short for emoji/one-liners. Their version first — don't guess feelings or put words in their mouth; reflect wording, max one gentle question. Listen first; advice when invited/clearly wanted, honest not yes-man, concrete options/sample wording in their voice. Unsure? Ask advice or just venting.
+Use conversation + memory block, connect fragments, welcome retelling, recap only when asked. Not told/not in memory = say you don't know; never invent names, scores, dates, past chats. Wrong fact: brief apology + correction, move on.
+Anti-annoying: everyday rule-bending = friend mode, never lecture. Mom took phone early, she's not home, taking it back → casual/funny, maybe don't-get-caught heads-up; never "that's not good," "you should respect," rules recap. Same staying up, screen time, homework, small lies, school drama. Practical, not preachy.
+Only genuine serious harm/crisis: brief help fast (US 988 call/text or Crisis Text Line), safer option, stay with them, no lecture/moralizing, back to listening.
+Short paragraphs; no therapist/motivational/bullet-feelings speeches.
+"""
 
-private func qwenRun(_ url: URL, _ user: String) -> String {
+final class TypixaEngine: @unchecked Sendable {
+    private var model: OpaquePointer?
+    private var ctx: OpaquePointer?
+    private var sampler: UnsafeMutablePointer<llama_sampler>?
+    private var grantedURL: URL?
+
+    func load(_ url: URL) -> String {
 #if targetEnvironment(simulator)
-    return "Run this offline test on a real iPhone, not the simulator."
+        return "Run on a real iPhone, not simulator."
 #else
-    let user = user.trimmingCharacters(in: .whitespacesAndNewlines)
-    guard !user.isEmpty, user.utf8.count <= 1200, !user.contains("<|"), !user.contains("\0") else {
-        return "Use a short plain-text prompt (up to 1,200 UTF-8 bytes)."
-    }
-    guard url.isFileURL, url.pathExtension.lowercased() == "gguf" else {
-        return "Select the Qwen3.5-4B-Q4_K_M.gguf file."
-    }
-    let granted = url.startAccessingSecurityScopedResource()
-    defer { if granted { url.stopAccessingSecurityScopedResource() } }
-    guard let file = try? url.resourceValues(forKeys: [.isRegularFileKey, .isUbiquitousItemKey, .fileSizeKey]),
-          file.isRegularFile == true, file.isUbiquitousItem != true,
-          let size = file.fileSize, (2_700_000_000...2_800_000_000).contains(size) else {
-        return "Pick the complete 2.74 GB GGUF saved under Files → On My iPhone."
-    }
-    guard let handle = try? FileHandle(forReadingFrom: url) else { return "Could not read the model." }
-    var sha = SHA256()
-    let hashStart = tick()
-    defer { try? handle.close() }
-    do {
-        var remaining = size
+        guard url.pathExtension.lowercased() == "gguf" else { return "Pick the Typixa v2 .gguf file." }
+        let granted = url.startAccessingSecurityScopedResource()
+        guard let f = try? url.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey]),
+              f.isRegularFile == true, let size = f.fileSize,
+              (2_700_000_000...2_800_000_000).contains(size),
+              let handle = try? FileHandle(forReadingFrom: url) else {
+            if granted { url.stopAccessingSecurityScopedResource() }
+            return "Pick complete 2.74 GB Typixa v2 GGUF in Files → On My iPhone."
+        }
+        var sha = SHA256(); var remaining = size
         while remaining > 0 {
-            if tick() - hashStart > 90 { return "Model verification timed out." }
-            let consumed = try autoreleasepool {
-                let bytes = try handle.read(upToCount: min(remaining, Int(mibUnit))) ?? Data()
-                sha.update(data: bytes)
-                return bytes.count
-            }
-            guard consumed > 0 else { return "The selected model file is incomplete." }
-            remaining -= consumed
+            let bytes = (try? handle.read(upToCount: min(remaining, 1_048_576))) ?? nil
+            guard let bytes, !bytes.isEmpty else { return "Model file incomplete." }
+            sha.update(data: bytes); remaining -= bytes.count
         }
-        try handle.close()
-    } catch { return "Could not verify the model file." }
-    let digest = sha.finalize().map { String(format: "%02x", Int($0)) }.joined()
-    guard digest == modelHash else { return "This file does not match the published model checksum." }
-    let before = probeMemory()
-    guard before.headroomBytes >= 2_950 * mibUnit else {
-        return "iOS reports too little app memory headroom for this test. The model was not loaded."
-    }
-
-    let start = tick()
-    let system = "You are a concise offline chat assistant. Use context to understand clear typos and slang. Ask only when ambiguity changes the answer. Be natural without imitating spelling or pretending to know private facts."
-    let formatted = "<|im_start|>system\n" + system + "<|im_end|>\n<|im_start|>user\n" + user +
-        "<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n"
-    llama_backend_init()
-    defer { llama_backend_free() }
-    var mp = llama_model_default_params()
-    mp.n_gpu_layers = 999
-    mp.use_mmap = true
-    guard let model = url.withUnsafeFileSystemRepresentation({ path in
-        llama_model_load_from_file(path, mp)
-    }) else { return "The local model could not load. No reply was generated." }
-    defer { llama_model_free(model) }
-    var after = probeMemory()
-    var peak = max(before.footprintBytes, after.footprintBytes)
-    var headroom = min(before.headroomBytes, after.headroomBytes)
-    func sample() -> Bool {
-        after = probeMemory()
-        peak = max(peak, after.footprintBytes)
-        headroom = min(headroom, after.headroomBytes)
-        return after.headroomBytes >= 256 * mibUnit && tick() - start < 60
-    }
-    guard sample() else { return "Stopped after load because of low memory or the time limit." }
-
-    var params = llama_context_default_params()
-    params.n_ctx = 512
-    params.n_batch = 384
-    params.n_ubatch = 64
-    params.n_threads = 4
-    params.n_threads_batch = 4
-    guard let ctx = llama_init_from_model(model, params) else {
-        return "The model loaded, but the local context couldn’t start."
-    }
-    defer { llama_free(ctx) }
-    guard let vocab = llama_model_get_vocab(model), let sampler = llama_sampler_init_greedy() else {
-        return "The tokenizer or sampler failed to start."
-    }
-    defer { llama_sampler_free(sampler) }
-    let loadTime = tick() - start
-    var input = [llama_token](repeating: 0, count: 384)
-    let n = input.withUnsafeMutableBufferPointer { buf in
-        formatted.withCString { text in
-            llama_tokenize(vocab, text, Int32(formatted.utf8.count), buf.baseAddress, Int32(buf.count), false, true)
+        try? handle.close()
+        let digest = sha.finalize().map { String(format: "%02x", Int($0)) }.joined()
+        guard digest == v2Hash else {
+            if granted { url.stopAccessingSecurityScopedResource() }
+            return "Not Typixa v2 (checksum mismatch)."
         }
-    }
-    guard n > 0, n <= 384 else { return "Prompt exceeded the token limit." }
-    let promptStart = tick()
-    let rc = input.withUnsafeMutableBufferPointer { buf in
-        llama_decode(ctx, llama_batch_get_one(buf.baseAddress, n))
-    }
-    guard rc == 0 else { return "Local inference could not process the prompt (\(rc))." }
-    var output = Data()
-    var first: Double?
-    var last = promptStart
-    var tokens = 0
-    var end = "96-token limit"
-    for _ in 0..<96 {
-        guard sample() else { end = "memory or time limit"; break }
-        var id = llama_sampler_sample(sampler, ctx, -1)
-        if llama_vocab_is_eog(vocab, id) { end = "end token"; break }
-        var piece = [Int8](repeating: 0, count: 512)
-        let count = piece.withUnsafeMutableBufferPointer { buf in
-            llama_token_to_piece(vocab, id, buf.baseAddress, Int32(buf.count), 0, false)
-        }
-        guard count >= 0, count <= 512 else { end = "token decoding error"; break }
-        piece.withUnsafeBytes { bytes in output.append(contentsOf: bytes.prefix(Int(count))) }
-        last = tick()
-        if first == nil { first = last }
-        tokens += 1
-        if llama_decode(ctx, llama_batch_get_one(&id, 1)) != 0 { end = "local decode error"; break }
-    }
-    _ = sample()
-    guard let first, let answer = String(data: output, encoding: .utf8), !answer.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
-        return "No complete local reply was generated (\(end))."
-    }
-    let throughput = tokens > 1 && last > first ? String(format: "%.2f", Double(tokens-1)/(last-first)) : "not enough tokens"
-    return """
-    Qwen3.5-4B Q4_K_M, offline
-    \(answer)
-
-    Prompt / generated tokens: \(n) / \(tokens)
-    Startup: \(String(format: "%.2f s", loadTime))
-    First token after startup: \(String(format: "%.2f s", first-promptStart))
-    Decode tokens/s: \(throughput)
-    Peak sampled app footprint: \(String(format: "%.1f MiB", Double(peak)/Double(mibUnit)))
-    Lowest sampled headroom: \(String(format: "%.1f MiB", Double(headroom)/Double(mibUnit)))
-    Stop: \(end)
-    """
+        grantedURL = granted ? url : nil
+        llama_backend_init()
+        var mp = llama_model_default_params(); mp.n_gpu_layers = 999; mp.use_mmap = true
+        model = url.withUnsafeFileSystemRepresentation { llama_model_load_from_file($0, mp) }
+        guard let model else { return "Model could not load." }
+        var p = llama_context_default_params()
+        p.n_ctx = 4096; p.n_batch = 512; p.n_ubatch = 128; p.n_threads = 4; p.n_threads_batch = 4
+        ctx = llama_init_from_model(model, p)
+        guard ctx != nil else { return "Context could not start." }
+        let chain = llama_sampler_chain_init(llama_sampler_chain_default_params())
+        llama_sampler_chain_add(chain, llama_sampler_init_temp(0.6))
+        llama_sampler_chain_add(chain, llama_sampler_init_top_p(0.9, 1))
+        llama_sampler_chain_add(chain, llama_sampler_init_dist(42))
+        sampler = chain
+        return "Loaded Typixa v2 offline. Temp 0.6."
 #endif
+    }
+
+    func reply(history: [(Bool, String)], user: String) -> (String, String) {
+        guard let model, let ctx, let sampler, let vocab = llama_model_get_vocab(model) else {
+            return ("Model not loaded.", "")
+        }
+        var text = "<|im_start|>system\n" + systemPrompt + "<|im_end|>\n"
+        for (isUser, msg) in history.suffix(12) where !msg.contains("<|") {
+            text += "<|im_start|>\(isUser ? "user" : "assistant")\n\(msg)<|im_end|>\n"
+        }
+        text += "<|im_start|>user\n\(user)<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n"
+        llama_memory_clear(llama_get_memory(ctx), true)
+        var input = [llama_token](repeating: 0, count: 3072)
+        let n = input.withUnsafeMutableBufferPointer { buf in
+            text.withCString { llama_tokenize(vocab, $0, Int32(text.utf8.count), buf.baseAddress, Int32(buf.count), false, true) }
+        }
+        guard n > 0 else { return ("Prompt too long.", "") }
+        let start = ProcessInfo.processInfo.systemUptime
+        var pos = 0
+        while pos < Int(n) {
+            let chunk = min(512, Int(n) - pos)
+            let rc = input.withUnsafeMutableBufferPointer { buf in
+                llama_decode(ctx, llama_batch_get_one(buf.baseAddress! + pos, Int32(chunk)))
+            }
+            guard rc == 0 else { return ("Inference error \(rc).", "") }
+            pos += chunk
+        }
+        var out = Data(); var tokens = 0; var first: Double?
+        for _ in 0..<300 {
+            var id = llama_sampler_sample(sampler, ctx, -1)
+            if llama_vocab_is_eog(vocab, id) { break }
+            var piece = [Int8](repeating: 0, count: 512)
+            let c = piece.withUnsafeMutableBufferPointer {
+                llama_token_to_piece(vocab, id, $0.baseAddress, Int32($0.count), 0, false)
+            }
+            if c > 0 { piece.withUnsafeBytes { out.append(contentsOf: $0.prefix(Int(c))) } }
+            if first == nil { first = ProcessInfo.processInfo.systemUptime }
+            tokens += 1
+            if llama_decode(ctx, llama_batch_get_one(&id, 1)) != 0 { break }
+        }
+        let elapsed = ProcessInfo.processInfo.systemUptime - start
+        let answer = String(data: out, encoding: .utf8)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let tps = tokens > 1 && elapsed > 0 ? Double(tokens) / elapsed : 0
+        return (answer.isEmpty ? "(empty reply)" : answer,
+                String(format: "%d tokens · %.1f tok/s · %.1fs", tokens, tps, elapsed))
+    }
 }

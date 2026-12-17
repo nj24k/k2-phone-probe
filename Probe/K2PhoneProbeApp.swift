@@ -29,7 +29,7 @@ private struct ProbeView: View {
 #endif
                 }
                 Section("Model") {
-                    NavigationLink("Qwen 4B Offline") { QwenProbeView() }
+                    NavigationLink("Typixa v2 Chat") { QwenProbeView() }
                         .disabled(busy)
                 }
                 Section("Test") {
