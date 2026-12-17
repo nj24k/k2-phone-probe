@@ -20,7 +20,8 @@ struct QwenProbeView: View {
                 Form {
                     Section("Typixa v2 live test") {
                         Text(status).font(.footnote)
-                        Button("Pick Typixa v2 model") { choosing = true }.disabled(busy)
+                        Button("Download Typixa v2 model + load") { download() }.disabled(busy)
+                        Button("Pick model file instead") { choosing = true }.disabled(busy)
                         if busy { ProgressView(status) }
                     }
                 }
@@ -64,6 +65,32 @@ struct QwenProbeView: View {
                     if loaded { msgs = [ChatMsg(user: false, text: "hey im typixa")] }
                 }
             } else { status = "Could not open that file." }
+        }
+    }
+    private func download() {
+        busy = true; status = "Downloading Typixa v2 (2.7 GB)… keep app open."
+        Task {
+            let r = await Task.detached(priority: .userInitiated) { () -> String in
+                let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+                let dest = docs.appendingPathComponent("typixa-v2.gguf")
+                if FileManager.default.fileExists(atPath: dest.path) { return engine.load(dest) }
+                FileManager.default.createFile(atPath: dest.path, contents: nil)
+                guard let out = try? FileHandle(forWritingTo: dest) else { return "Could not create model file." }
+                for part in ["part-aa", "part-ab"] {
+                    let url = URL(string: "https://github.com/nj24k/k2-phone-probe/releases/download/v2-model/\(part)")!
+                    guard let (tmp, resp) = try? await URLSession.shared.download(from: url),
+                          (resp as? HTTPURLResponse)?.statusCode == 200,
+                          let data = try? Data(contentsOf: tmp) else {
+                        try? out.close(); try? FileManager.default.removeItem(at: dest)
+                        return "Model download failed (\(part)). Check Wi-Fi and retry."
+                    }
+                    out.write(data)
+                }
+                try? out.close()
+                return engine.load(dest)
+            }.value
+            status = r; loaded = r.hasPrefix("Loaded"); busy = false
+            if loaded { msgs = [ChatMsg(user: false, text: "hey im typixa")] }
         }
     }
     private func send() {
