@@ -67,6 +67,7 @@ workflows:
           xcodebuild -version
           xcodebuild -showsdks
           sh ci/fetch-llama.sh
+          xcodebuild -project K2PhoneProbe.xcodeproj -scheme K2PhoneProbe -configuration Release -destination generic/platform=iOS -derivedDataPath /tmp/check CODE_SIGNING_ALLOWED=NO build 2>&1 | grep -E "error:|warning:" | head -50; echo CHECK_DONE
           export_options="$CM_BUILD_DIR/export_options.plist"
           xcode-project use-profiles --project K2PhoneProbe.xcodeproj \
             --export-options-plist "$export_options" \
