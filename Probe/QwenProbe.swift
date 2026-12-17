@@ -150,7 +150,7 @@ final class TypixaEngine: @unchecked Sendable {
         }
         grantedURL = granted ? url : nil
         llama_backend_init()
-        var mp = llama_model_default_params(); mp.n_gpu_layers = 999; mp.use_mmap = true
+        var mp = llama_model_default_params(); mp.n_gpu_layers = 999
         model = url.withUnsafeFileSystemRepresentation { llama_model_load_from_file($0, mp) }
         guard let model else { return "Model could not load." }
         var p = llama_context_default_params()
