@@ -5,7 +5,7 @@ import UniformTypeIdentifiers
 @main
 struct K2PhoneProbeApp: App {
     var body: some Scene {
-        WindowGroup { ProbeView() }
+        WindowGroup { NavigationStack { QwenProbeView() } }
     }
 }
 
