@@ -10,7 +10,7 @@ struct QwenProbeView: View {
     @State private var choosing = false
     @State private var busy = false
     @State private var loaded = false
-    @State private var status = "Pick Typixa v2 GGUF from On My iPhone once. Chat runs fully offline."
+    @State private var status = "Loading Typixa…"
     @State private var msgs: [ChatMsg] = []
     @State private var engine = TypixaEngine()
 
@@ -20,8 +20,7 @@ struct QwenProbeView: View {
                 Form {
                     Section("Typixa v2 live test") {
                         Text(status).font(.footnote)
-                        Button("Download Typixa v2 model + load") { download() }.disabled(busy)
-                        Button("Pick model file instead") { choosing = true }.disabled(busy)
+                        Button("Load Typixa") { loadBundled() }.disabled(busy)
                         if busy { ProgressView(status) }
                     }
                 }
@@ -55,7 +54,7 @@ struct QwenProbeView: View {
                 }.padding()
             }
         }
-        .navigationTitle("Typixa v2 Chat")
+        .navigationTitle("Typixa").onAppear { if !loaded && !busy { loadBundled() } }
         .fileImporter(isPresented: $choosing, allowedContentTypes: [.item]) { result in
             if case .success(let url) = result {
                 busy = true; status = "Verifying + loading model…"
@@ -66,6 +65,13 @@ struct QwenProbeView: View {
                 }
             } else { status = "Could not open that file." }
         }
+    }
+    private func loadBundled() {
+        guard let url = Bundle.main.url(forResource: "typixa-v2", withExtension: "gguf") else { status = "Model missing in app bundle."; return }
+        busy = true; status = "Loading Typixa…"
+        Task { let r = await Task.detached(priority: .userInitiated) { engine.load(url) }.value
+            status = r; loaded = r.hasPrefix("Loaded"); busy = false
+            if loaded { msgs = [ChatMsg(user: false, text: "hey im typixa")] } }
     }
     private func download() {
         busy = true; status = "Downloading Typixa v2 (2.7 GB)… keep app open."

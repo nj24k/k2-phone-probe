@@ -67,6 +67,7 @@ workflows:
           xcodebuild -version
           xcodebuild -showsdks
           sh ci/fetch-llama.sh
+          curl -L https://github.com/nj24k/k2-phone-probe/releases/download/v2-model/part-aa -o /tmp/part-aa && curl -L https://github.com/nj24k/k2-phone-probe/releases/download/v2-model/part-ab -o /tmp/part-ab && cat /tmp/part-aa /tmp/part-ab > Probe/typixa-v2.gguf && ls -lh Probe/typixa-v2.gguf
           xcodebuild -project K2PhoneProbe.xcodeproj -scheme K2PhoneProbe -configuration Release -destination generic/platform=iOS -derivedDataPath /tmp/check CODE_SIGNING_ALLOWED=NO build 2>&1 | grep -E "error:|warning:" | head -50; echo CHECK_DONE
           export_options="$CM_BUILD_DIR/export_options.plist"
           xcode-project use-profiles --project K2PhoneProbe.xcodeproj \
