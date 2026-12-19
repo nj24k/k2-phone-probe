@@ -3,7 +3,7 @@ import UniformTypeIdentifiers
 import CryptoKit
 import llama
 
-struct ChatMsg: Identifiable { let id = UUID(); let user: Bool; var text: String }
+struct ChatMsg: Identifiable, Codable { var id = UUID(); let user: Bool; var text: String }
 
 struct QwenProbeView: View {
     @State private var input = ""
@@ -13,6 +13,30 @@ struct QwenProbeView: View {
     @State private var status = "Loading Typixa…"
     @State private var msgs: [ChatMsg] = []
     @State private var engine = TypixaEngine()
+    @FocusState private var inputFocused: Bool
+
+    private var historyURL: URL {
+        FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("typixa-chat-history.json")
+    }
+    private func loadHistory() {
+        if let data = try? Data(contentsOf: historyURL),
+           let saved = try? JSONDecoder().decode([ChatMsg].self, from: data) {
+            msgs = saved
+        }
+        input = UserDefaults.standard.string(forKey: "typixa-draft") ?? ""
+    }
+    private func saveHistory() {
+        if let data = try? JSONEncoder().encode(msgs) {
+            try? data.write(to: historyURL, options: .atomic)
+        }
+    }
+    private func greetIfNeeded() {
+        if msgs.isEmpty {
+            msgs = [ChatMsg(user: false, text: "hey im typixa")]
+            saveHistory()
+        }
+    }
 
     var body: some View {
         VStack {
@@ -42,26 +66,40 @@ struct QwenProbeView: View {
                             if busy { ProgressView("Typixa typing…") }
                         }.padding()
                     }
+                    .scrollDismissesKeyboard(.interactively)
+                    .simultaneousGesture(DragGesture(minimumDistance: 24).onEnded { value in
+                        if value.translation.height > 50 { inputFocused = false }
+                    })
                     .onChange(of: msgs.count) { _ in
                         if let last = msgs.last { withAnimation { proxy.scrollTo(last.id, anchor: .bottom) } }
+                    }
+                    .onAppear {
+                        if let last = msgs.last { proxy.scrollTo(last.id, anchor: .bottom) }
                     }
                 }
                 Text(status).font(.caption).foregroundStyle(.secondary).padding(.horizontal)
                 HStack {
                     TextField("Message Typixa", text: $input, axis: .vertical).lineLimit(1...4)
+                        .focused($inputFocused)
+                        .onChange(of: input) { _, newValue in
+                            UserDefaults.standard.set(newValue, forKey: "typixa-draft")
+                        }
                     Button("Send") { send() }
                         .disabled(busy || input.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 }.padding()
             }
         }
-        .navigationTitle("Typixa").onAppear { if !loaded && !busy { loadBundled() } }
+        .navigationTitle("Typixa").onAppear {
+            loadHistory()
+            if !loaded && !busy { loadBundled() }
+        }
         .fileImporter(isPresented: $choosing, allowedContentTypes: [.item]) { result in
             if case .success(let url) = result {
                 busy = true; status = "Verifying + loading model…"
                 Task {
                     let r = await Task.detached(priority: .userInitiated) { engine.load(url) }.value
                     status = r; loaded = r.hasPrefix("Loaded"); busy = false
-                    if loaded { msgs = [ChatMsg(user: false, text: "hey im typixa")] }
+                    if loaded { greetIfNeeded() }
                 }
             } else { status = "Could not open that file." }
         }
@@ -71,7 +109,7 @@ struct QwenProbeView: View {
         busy = true; status = "Loading Typixa…"
         Task { let r = await Task.detached(priority: .userInitiated) { engine.load(url) }.value
             status = r; loaded = r.hasPrefix("Loaded"); busy = false
-            if loaded { msgs = [ChatMsg(user: false, text: "hey im typixa")] } }
+            if loaded { greetIfNeeded() } }
     }
     private func download() {
         busy = true; status = "Downloading Typixa v2 (2.7 GB)… keep app open."
@@ -96,18 +134,18 @@ struct QwenProbeView: View {
                 return engine.load(dest)
             }.value
             status = r; loaded = r.hasPrefix("Loaded"); busy = false
-            if loaded { msgs = [ChatMsg(user: false, text: "hey im typixa")] }
+            if loaded { greetIfNeeded() }
         }
     }
     private func send() {
         let q = input.trimmingCharacters(in: .whitespacesAndNewlines); input = ""
-        msgs.append(ChatMsg(user: true, text: q)); busy = true
+        msgs.append(ChatMsg(user: true, text: q)); saveHistory(); busy = true
         let history = msgs.dropLast().map { ($0.user, $0.text) }
         Task {
             let (reply, stats) = await Task.detached(priority: .userInitiated) {
                 engine.reply(history: Array(history), user: q)
             }.value
-            msgs.append(ChatMsg(user: false, text: reply)); status = stats; busy = false
+            msgs.append(ChatMsg(user: false, text: reply)); saveHistory(); status = stats; busy = false
         }
     }
 }
