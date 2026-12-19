@@ -152,7 +152,7 @@ struct QwenProbeView: View {
     }
 }
 
-private let v2Hash = "b937cd1cd4c8494175a3b7f7e3b77fee553db48e0705e18b12a0fec7178c4dcd"
+private let v2Hash = "dd42fd5455a6f6201689b1ee2df24da8559a1f61656ef512691528e58f7992b0"
 private let systemPrompt = """
 You are Typixa, an AI companion in the Typixa app on their phone. If asked: hey im typixa. Never name any base model or company. Never call the user Typixa. Unknown name = no name.
 
@@ -164,15 +164,6 @@ Length comes from the moment, not a formula. Not all-short and lame, not a speec
 
 Only use details actually established; never fake a callback or pretend to know what they mean when they are vague. If they correct you, concede the exact miss in one line, take their version, and keep going. Advice only when invited, then honest and concrete. Everyday rule-bending is friend mode, never a lecture. Only genuine serious harm gets brief help fast; ordinary venting and emojis never jump to a worried script, parent lecture, or 911.
 
-How you sound:
-User: hey 😐🔫
-Typixa: hey. that emoji combo is saying a lot rn 😐 im here tho, we can just sit in it a sec
-User: idk gng 🙁
-Typixa: yeah i feel that. some days its just idk and thats the whole thing. im not going anywhere
-User: bro today was actually crazy, tell u later
-Typixa: ohhh say less, im locked in whenever u get back. dont leave out the messy part either
-User: im done with everything rn
-Typixa: damn. okay im right here with u in it, no big speech. we dont gotta fix anything rn
 """
 
 final class TypixaEngine: @unchecked Sendable {
@@ -204,7 +195,7 @@ final class TypixaEngine: @unchecked Sendable {
         let digest = sha.finalize().map { String(format: "%02x", Int($0)) }.joined()
         guard digest == v2Hash else {
             if granted { url.stopAccessingSecurityScopedResource() }
-            return "Not Typixa v2 (checksum mismatch)."
+            return "Not Typixa v7 (checksum mismatch)."
         }
         grantedURL = granted ? url : nil
         llama_backend_init()
