@@ -89,7 +89,9 @@ struct QwenProbeView: View {
                 }.padding()
             }
         }
-        .navigationTitle("Typixa").onAppear {
+        .navigationTitle("Typixa")
+        .toolbar { ToolbarItem(placement: .topBarTrailing) { Button { msgs = []; input = ""; UserDefaults.standard.removeObject(forKey: "typixa-draft"); greetIfNeeded() } label: { Image(systemName: "trash") } } }
+        .onAppear {
             loadHistory()
             if !loaded && !busy { loadBundled() }
         }
@@ -216,7 +218,7 @@ final class TypixaEngine: @unchecked Sendable {
         let chain = llama_sampler_chain_init(llama_sampler_chain_default_params())
         llama_sampler_chain_add(chain, llama_sampler_init_temp(0.6))
         llama_sampler_chain_add(chain, llama_sampler_init_top_p(0.9, 1))
-        llama_sampler_chain_add(chain, llama_sampler_init_dist(42))
+        llama_sampler_chain_add(chain, llama_sampler_init_dist(UInt32.random(in: 0...UInt32.max)))
         sampler = chain
         return "Loaded Typixa v2 offline. Temp 0.6."
 #endif
