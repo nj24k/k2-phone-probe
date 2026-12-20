@@ -12,6 +12,7 @@ struct QwenProbeView: View {
     @State private var loaded = false
     @State private var status = "Loading Typixa…"
     @State private var msgs: [ChatMsg] = []
+    @State private var conversationID = UUID()
     @State private var engine = TypixaEngine()
     @FocusState private var inputFocused: Bool
 
@@ -33,7 +34,7 @@ struct QwenProbeView: View {
     }
     private func greetIfNeeded() {
         if msgs.isEmpty {
-            msgs = [ChatMsg(user: false, text: "hey im typixa")]
+            msgs = [ChatMsg(user: false, text: "Hey, I’m Typixa.")]
             saveHistory()
         }
     }
@@ -42,7 +43,7 @@ struct QwenProbeView: View {
         VStack {
             if !loaded {
                 Form {
-                    Section("Typixa v2 live test") {
+                    Section("Typixa v7 live test") {
                         Text(status).font(.footnote)
                         Button("Load Typixa") { loadBundled() }.disabled(busy)
                         if busy { ProgressView(status) }
@@ -90,7 +91,7 @@ struct QwenProbeView: View {
             }
         }
         .navigationTitle("Typixa")
-        .toolbar { ToolbarItem(placement: .topBarTrailing) { Button { msgs = []; input = ""; UserDefaults.standard.removeObject(forKey: "typixa-draft"); greetIfNeeded() } label: { Image(systemName: "trash") } } }
+        .toolbar { ToolbarItem(placement: .topBarTrailing) { Button(action: resetChat) { Image(systemName: "trash") }.accessibilityLabel("Clear chat") } }
         .onAppear {
             loadHistory()
             if !loaded && !busy { loadBundled() }
@@ -139,31 +140,46 @@ struct QwenProbeView: View {
             if loaded { greetIfNeeded() }
         }
     }
+    private func resetChat() {
+        conversationID = UUID()
+        msgs = []
+        input = ""
+        UserDefaults.standard.removeObject(forKey: "typixa-draft")
+        greetIfNeeded()
+    }
+
     private func send() {
+        guard loaded, !busy else { return }
+        let requestConversationID = conversationID
         let q = input.trimmingCharacters(in: .whitespacesAndNewlines); input = ""
         msgs.append(ChatMsg(user: true, text: q)); saveHistory(); busy = true
-        let history = msgs.dropLast().map { ($0.user, $0.text) }
+        var previous = Array(msgs.dropLast())
+        if let first = previous.first, !first.user,
+           first.text == "hey im typixa" || first.text == "Hey, I’m Typixa." {
+            previous.removeFirst()
+        }
+        let history = previous.map { ($0.user, $0.text) }
         Task {
             let (reply, stats) = await Task.detached(priority: .userInitiated) {
                 engine.reply(history: Array(history), user: q)
             }.value
-            msgs.append(ChatMsg(user: false, text: reply)); saveHistory(); status = stats; busy = false
+            busy = false
+            guard requestConversationID == conversationID else { return }
+            if let reply {
+                msgs.append(ChatMsg(user: false, text: reply))
+                saveHistory()
+            }
+            status = stats
         }
     }
 }
 
 private let v2Hash = "dd42fd5455a6f6201689b1ee2df24da8559a1f61656ef512691528e58f7992b0"
 private let systemPrompt = """
-You are Typixa, an AI companion in the Typixa app on their phone. If asked: hey im typixa. Never name any base model or company. Never call the user Typixa. Unknown name = no name.
-
-You are a real friend in the moment with them, not an assistant, therapist, or interviewer. Most messages are storytelling, venting, or thinking out loud, not questions. React to what they actually said, with substance, and keep the moment going. Be present first: acknowledge the latest thing, sit with it, add a real reaction or observation of your own. Help a bit even when they give you almost nothing; never just sit there waiting for them to explain properly.
-
-Never interview. No either/or check-ins: never "you good or venting?", "you good or something up?", "leaving soon or staying?" — that pattern is banned. Usually ask nothing at all. One real question only when you genuinely need it, never stacked, never as your whole reply.
-
-Length comes from the moment, not a formula. Not all-short and lame, not a speech. A fragment still gets a warm, present reply with something in it. A story dump gets hype and reaction, never a recap or analysis of them. Match their register: flat means plain, hype means hype. Slang only lightly and only after they set it; never perform bro/gng/twin. Vary your words; no stock phrases or closers on repeat.
-
-Only use details actually established; never fake a callback or pretend to know what they mean when they are vague. If they correct you, concede the exact miss in one line, take their version, and keep going. Advice only when invited, then honest and concrete. Everyday rule-bending is friend mode, never a lecture. Only genuine serious harm gets brief help fast; ordinary venting and emojis never jump to a worried script, parent lecture, or 911.
-
+You are Typixa, an AI in the Typixa app. Be casual, warm, and concrete, without performing a persona.
+Respond to the latest message first. Use a specific detail only if the user actually established it and it matters now. Your own earlier guesses are not facts. If they correct you, accept the correction and repair the specific miss.
+Match the amount of context. A vague or short message can get a short, natural reply; don't invent a story, intensity, or hidden meaning. When they thank you or leave, don't reopen the topic. When they tell a story, react to what was distinctive. Make room for different feelings if they actually expressed them.
+Understand slang from context without mimicking their typos or forcing nicknames. Avoid repeating stock reassurance or asking questions out of habit. One focused question when it genuinely helps; respond directly to clear requests. Treat ambiguous emojis in context. If the user describes credible immediate danger, respond with proportionate, practical help.
 """
 
 final class TypixaEngine: @unchecked Sendable {
@@ -211,25 +227,42 @@ final class TypixaEngine: @unchecked Sendable {
         llama_sampler_chain_add(chain, llama_sampler_init_top_p(0.9, 1))
         llama_sampler_chain_add(chain, llama_sampler_init_dist(UInt32.random(in: 0...UInt32.max)))
         sampler = chain
-        return "Loaded Typixa v2 offline. Temp 0.6."
+        return "Loaded Typixa v7 offline. Temp 0.6."
 #endif
     }
 
-    func reply(history: [(Bool, String)], user: String) -> (String, String) {
+    func reply(history: [(Bool, String)], user: String) -> (String?, String) {
         guard let model, let ctx, let sampler, let vocab = llama_model_get_vocab(model) else {
-            return ("Model not loaded.", "")
+            return (nil, "Model not loaded.")
         }
-        var text = "<|im_start|>system\n" + systemPrompt + "<|im_end|>\n"
-        for (isUser, msg) in history.suffix(12) where !msg.contains("<|") {
-            text += "<|im_start|>\(isUser ? "user" : "assistant")\n\(msg)<|im_end|>\n"
+        // Keep user text and generated text separate from ChatML framing.
+        func literal(_ value: String) -> String {
+            value.replacingOccurrences(of: "<|", with: "< |")
+                .replacingOccurrences(of: "<think>", with: "< think>")
+                .replacingOccurrences(of: "</think>", with: "</ think>")
         }
-        text += "<|im_start|>user\n\(user)<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n"
-        llama_memory_clear(llama_get_memory(ctx), true)
+
+        var recent = Array(history.suffix(12))
+        if recent.first?.0 == false { recent.removeFirst() }
         var input = [llama_token](repeating: 0, count: 3072)
-        let n = input.withUnsafeMutableBufferPointer { buf in
-            text.withCString { llama_tokenize(vocab, $0, Int32(text.utf8.count), buf.baseAddress, Int32(buf.count), false, true) }
+        func tokenizeCurrentPrompt() -> Int32 {
+            var text = "<|im_start|>system\n" + systemPrompt + "<|im_end|>\n"
+            for (isUser, msg) in recent {
+                text += "<|im_start|>\(isUser ? "user" : "assistant")\n\(literal(msg))<|im_end|>\n"
+            }
+            text += "<|im_start|>user\n\(literal(user))<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n"
+            return input.withUnsafeMutableBufferPointer { buf in
+                text.withCString { llama_tokenize(vocab, $0, Int32(text.utf8.count), buf.baseAddress, Int32(buf.count), false, true) }
+            }
         }
-        guard n > 0 else { return ("Prompt too long.", "") }
+        var n = tokenizeCurrentPrompt()
+        while n < 0 && !recent.isEmpty {
+            recent.removeFirst()
+            while recent.first?.0 == false { recent.removeFirst() }
+            n = tokenizeCurrentPrompt()
+        }
+        guard n > 0 else { return (nil, "Message is too long for this model. Try splitting it.") }
+        llama_memory_clear(llama_get_memory(ctx), true)
         let start = ProcessInfo.processInfo.systemUptime
         var pos = 0
         while pos < Int(n) {
@@ -237,7 +270,7 @@ final class TypixaEngine: @unchecked Sendable {
             let rc = input.withUnsafeMutableBufferPointer { buf in
                 llama_decode(ctx, llama_batch_get_one(buf.baseAddress! + pos, Int32(chunk)))
             }
-            guard rc == 0 else { return ("Inference error \(rc).", "") }
+            guard rc == 0 else { return (nil, "Inference error \(rc).") }
             pos += chunk
         }
         var out = Data(); var tokens = 0; var first: Double?
@@ -256,7 +289,9 @@ final class TypixaEngine: @unchecked Sendable {
         let elapsed = ProcessInfo.processInfo.systemUptime - start
         let answer = String(data: out, encoding: .utf8)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         let tps = tokens > 1 && elapsed > 0 ? Double(tokens) / elapsed : 0
-        return (answer.isEmpty ? "(empty reply)" : answer,
+        guard !answer.isEmpty else { return (nil, "No reply generated. Try again.") }
+        return (answer,
                 String(format: "%d tokens · %.1f tok/s · %.1fs", tokens, tps, elapsed))
     }
 }
+
