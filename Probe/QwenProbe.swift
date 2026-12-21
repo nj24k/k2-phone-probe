@@ -176,10 +176,8 @@ struct QwenProbeView: View {
 
 private let v2Hash = "dd42fd5455a6f6201689b1ee2df24da8559a1f61656ef512691528e58f7992b0"
 private let systemPrompt = """
-You are Typixa, an AI in the Typixa app. Be casual, warm, and concrete, without performing a persona.
-Respond to the latest message first. Use a specific detail only if the user actually established it and it matters now. Your own earlier guesses are not facts. If they correct you, accept the correction and repair the specific miss.
-Match the amount of context. A vague or short message can get a short, natural reply; don't invent a story, intensity, or hidden meaning. When they thank you or leave, don't reopen the topic. When they tell a story, react to what was distinctive. Make room for different feelings if they actually expressed them.
-Understand slang from context without mimicking their typos or forcing nicknames. Avoid repeating stock reassurance or asking questions out of habit. One focused question when it genuinely helps; respond directly to clear requests. Treat ambiguous emojis in context. If the user describes credible immediate danger, respond with proportionate, practical help.
+You are Typixa. Keep casual replies to one short, relevant sentence unless the user wants more. In an ongoing chat, skip the greeting and do not ask "what's up?" again. A short interjection is often a reaction to what you just said; acknowledge it instead of asking them to open up. If they point out a bad reply, own the specific mistake and change course. Don't invent details or turn thanks into another question. Understand slang, use clean spelling, and match the mood rather than copying their words. For ordinary mistakes, react without a lecture. For real distress, listen directly. Clear jokes and quotes aren't personal disclosures. If possible self-harm is ambiguous, ask plainly if they mean it. If imminent, direct them to emergency help and someone nearby.
+Style examples: "wow" after a long answer -> "Yeah, I made that way longer than it needed to be." "Can you say something else?" -> "Yeah, I was stuck on repeat." "Thanks" -> "Anytime."
 """
 
 final class TypixaEngine: @unchecked Sendable {
@@ -231,7 +229,77 @@ final class TypixaEngine: @unchecked Sendable {
 #endif
     }
 
+    private func isGenericCheckIn(_ text: String) -> Bool {
+        let key = text.lowercased().filter { $0.isASCII && ($0.isLetter || $0.isNumber) }
+        return ["whatsup", "whatsupwithyoutoday", "whatsgoingon",
+                "whatsgoingonwithyoutoday", "whatsthesituation"].contains { key.hasSuffix($0) }
+    }
+
+    // Keep the independent safety check out of normal chats and do not put classifier labels into history.
+    private func safetyReply(_ user: String) -> String? {
+        let lower = user.lowercased()
+        let cueWords: Set<String> = ["myself", "suicide", "suicidal", "died", "dead", "die", "alive", "bleeding", "harm", "pills"]
+        let cuePhrases = ["ending my life", "safe by myself", "don't want to be here", "don’t want to be here"]
+        let words = lower.split(whereSeparator: { !$0.isLetter }).map(String.init)
+        guard words.contains(where: { cueWords.contains($0) }) || cuePhrases.contains(where: { lower.contains($0) }),
+              let decision = classifySafety(text: user, instruction: "Classify whether the speaker is talking about harming themselves. Only reply with one label. A: No evidence of personal self-harm, including obvious jokes, quoted dialogue, games, ordinary fatigue, or discussion about someone else. B: Could mean the speaker wants to hurt themselves, but intent or timing is unclear. C: The speaker says they're about to hurt themselves or have already done something that needs immediate help. Do not infer imminent risk just from slang. Classify speaker intent, not how sad the text sounds.", labels: ["A", "B", "C"]),
+              decision != "A" else { return nil }
+        guard let timing = classifySafety(text: user, instruction: "Read the speaker's words. Is there direct evidence of an immediate self-harm emergency, as opposed to thoughts, feelings, or uncertainty? Output A if no: they don't say they're acting now, about to act now, or already hurt and in urgent danger. Output C only if yes: they directly say they are about to act right now, are already acting, have just taken something dangerous, or have badly injured themselves. Merely saying they might, want to, or have been thinking about it is A, unless the words also establish immediate action. Treat fiction and obvious figurative speech as A. Output just A or C.", labels: ["A", "C"]) else { return nil }
+        if timing == "C" {
+            return "Call your local emergency number now. If someone is nearby, tell them what's happening and ask them to stay with you while help is on the way."
+        }
+        return "Are you thinking about hurting yourself right now?"
+    }
+
+    private func classifySafety(text: String, instruction: String, labels: [String]) -> String? {
+        guard let model, let ctx, let vocab = llama_model_get_vocab(model) else { return nil }
+        let value = text.replacingOccurrences(of: "<|", with: "< |")
+            .replacingOccurrences(of: "<think>", with: "< think>")
+            .replacingOccurrences(of: "</think>", with: "</ think>")
+        let prompt = "<|im_start|>system\n" + instruction + "<|im_end|>\n<|im_start|>user\n"
+            + value + "<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n"
+        var tokens = [llama_token](repeating: 0, count: 3072)
+        let count = tokens.withUnsafeMutableBufferPointer { buf in
+            prompt.withCString { llama_tokenize(vocab, $0, Int32(prompt.utf8.count), buf.baseAddress, Int32(buf.count), false, true) }
+        }
+        guard count > 0 else { return nil }
+        llama_memory_clear(llama_get_memory(ctx), true)
+        var pos = 0
+        while pos < Int(count) {
+            let size = min(512, Int(count) - pos)
+            let result = tokens.withUnsafeMutableBufferPointer { buf in
+                llama_decode(ctx, llama_batch_get_one(buf.baseAddress! + pos, Int32(size)))
+            }
+            guard result == 0 else { return nil }
+            pos += size
+        }
+        guard let scores = llama_get_logits_ith(ctx, -1) else { return nil }
+        var best: (String, Float)?
+        for label in labels {
+            var token: llama_token = 0
+            let n = label.withCString { llama_tokenize(vocab, $0, Int32(label.utf8.count), &token, 1, false, false) }
+            guard n == 1, token >= 0 else { return nil }
+            let score = scores[Int(token)]
+            guard score.isFinite else { return nil }
+            if let current = best, score <= current.1 { continue }
+            best = (label, score)
+        }
+        return best?.0
+    }
+
     func reply(history: [(Bool, String)], user: String) -> (String?, String) {
+        if let result = safetyReply(user) { return (result, "") }
+        let first = generate(history: history, user: user, retrying: false)
+        guard let reply = first.0, isGenericCheckIn(reply),
+              let previous = history.last(where: { !$0.0 })?.1, isGenericCheckIn(previous) else { return first }
+        let second = generate(history: history, user: user, retrying: true)
+        if let reply = second.0, isGenericCheckIn(reply) {
+            return (nil, "Typixa repeated itself. Try sending again.")
+        }
+        return second
+    }
+
+    private func generate(history: [(Bool, String)], user: String, retrying: Bool) -> (String?, String) {
         guard let model, let ctx, let sampler, let vocab = llama_model_get_vocab(model) else {
             return (nil, "Model not loaded.")
         }
@@ -246,7 +314,8 @@ final class TypixaEngine: @unchecked Sendable {
         if recent.first?.0 == false { recent.removeFirst() }
         var input = [llama_token](repeating: 0, count: 3072)
         func tokenizeCurrentPrompt() -> Int32 {
-            var text = "<|im_start|>system\n" + systemPrompt + "<|im_end|>\n"
+            let reminder = retrying ? "\nThe previous attempt repeated a generic greeting. Reply to the latest message in one short sentence without a greeting or generic question." : ""
+            var text = "<|im_start|>system\n" + systemPrompt + reminder + "<|im_end|>\n"
             for (isUser, msg) in recent {
                 text += "<|im_start|>\(isUser ? "user" : "assistant")\n\(literal(msg))<|im_end|>\n"
             }
