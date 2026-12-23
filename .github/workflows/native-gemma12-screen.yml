@@ -1,0 +1,40 @@
+name: Official Gemma4 12B native quality diagnostic
+on:
+  push:
+    branches: [typixa-native-compile-probe-20261222]
+    paths: [.github/workflows/native-gemma12-screen.yml]
+permissions:
+  contents: read
+jobs:
+  screen:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Verify bounded source and runner capacity
+        run: |
+          set -eux
+          df -h .; free -h
+          test $(df --output=avail -B1 . | tail -1) -gt 10000000000
+          echo '81502e7dc472fcaa9eb7613fc826d473e7fcfee023e740cc70c2d58be7bb4849  native-gemma12-screen.zip' | sha256sum -c -
+          mkdir -p /tmp/g12-source /tmp/g12-results
+          unzip native-gemma12-screen.zip -d /tmp/g12-source
+          python -m pip install --disable-pip-version-check litert-lm-api==0.21.0
+      - name: Download and verify public model
+        run: |
+          set -eux
+          curl -fL --retry 2 --max-time 900 https://huggingface.co/litert-community/gemma-4-12B-it-litert-lm/resolve/main/gemma-4-12B-it.litertlm -o /tmp/gemma12.litertlm
+          echo '58fd31b778ca2c21c80d634fb34fc5a89d11d563a38dfd3cbf1b40dbf252a8b6  /tmp/gemma12.litertlm' | sha256sum -c -
+      - name: Run real native 35-case quality screen
+        run: python /tmp/g12-source/screen.py --model /tmp/gemma12.litertlm --out /tmp/g12-results/results.jsonl
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: typixa-gemma12-native-screen
+          path: /tmp/g12-results/results.jsonl
+          retention-days: 1
