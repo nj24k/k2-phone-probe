@@ -16,8 +16,8 @@ jobs:
       - name: Compile pure Swift and verify exact observed fixture parity
         run: |
           set -eux
-          echo 'ff18ea2bc2312a7010e16e5606eb2808a3903660f6f2011f3c35156a09c9c523  native-combined-v4-compile-and-parity.zip' | sha256sum -c -
-          unzip -q native-combined-v4-compile-and-parity.zip -d /tmp/typixa-v4
+          echo '790bfa889eadcb8806bd13270752959f826000b046155f81bed989e20060c009  native-combined-v4-compile-and-parity-fixed.zip' | sha256sum -c -
+          unzip -q native-combined-v4-compile-and-parity-fixed.zip -d /tmp/typixa-v4
           cd /tmp/typixa-v4/native-combined-v4-compile-and-parity/parity
           swiftc NativeJointSupportGate.swift NativeContextualDeparture.swift main.swift -o parity
           ./parity parity.json departure-parity.json
@@ -31,8 +31,8 @@ jobs:
       - name: Verify exact source and compile unsigned iPhone target
         run: |
           set -euxo pipefail
-          echo 'ff18ea2bc2312a7010e16e5606eb2808a3903660f6f2011f3c35156a09c9c523  native-combined-v4-compile-and-parity.zip' | shasum -a 256 -c -
-          unzip -q native-combined-v4-compile-and-parity.zip -d /tmp/typixa-v4
+          echo '790bfa889eadcb8806bd13270752959f826000b046155f81bed989e20060c009  native-combined-v4-compile-and-parity-fixed.zip' | shasum -a 256 -c -
+          unzip -q native-combined-v4-compile-and-parity-fixed.zip -d /tmp/typixa-v4
           cd /tmp/typixa-v4/native-combined-v4-compile-and-parity/native-combined-v4-chat-compile
           xcodebuild -version
           xcodebuild -project NativeHost.xcodeproj -scheme NativeHost -configuration Release -destination 'generic/platform=iOS' -derivedDataPath /tmp/typixa-v4-build CODE_SIGNING_ALLOWED=NO build 2>&1 | tee /tmp/typixa-v4-compile.log
