@@ -22,7 +22,7 @@ jobs:
           df -h .; free -h
           test $(df --output=avail -B1 . | tail -1) -gt 10000000000
           echo '81502e7dc472fcaa9eb7613fc826d473e7fcfee023e740cc70c2d58be7bb4849  native-gemma12-screen.zip' | sha256sum -c -
-          mkdir -p /tmp/g12-source /tmp/g12-results
+          mkdir -p /tmp/g12-source /tmp/g12-results/cache
           unzip native-gemma12-screen.zip -d /tmp/g12-source
           python -m pip install --disable-pip-version-check litert-lm-api==0.21.0
       - name: Download and verify public model
