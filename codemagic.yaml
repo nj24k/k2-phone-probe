@@ -21,3 +21,28 @@ workflows:
           test -f "$CM_BUILD_DIR/native-runtime-compile.log"
     artifacts:
       - native-runtime-compile.log
+
+  native-host-compile-only:
+    name: Native fictional benchmark app (compile only, no signing)
+    instance_type: mac_mini_m2
+    max_build_duration: 15
+    environment:
+      xcode: latest
+    scripts:
+      - name: Validate source archive and compile standalone iPhone app
+        script: |
+          set -euo pipefail
+          cd "$CM_BUILD_DIR"
+          echo 'e4778e8d2b43c899e5e91bda8c0ee169e7abe07b02d4eb2b7e5aa662ce6e102e  native-host-compile.zip' | shasum -a 256 -c -
+          host_dir=$(mktemp -d)
+          unzip -q native-host-compile.zip -d "$host_dir"
+          cd "$host_dir"
+          xcodebuild -project NativeHost.xcodeproj -scheme NativeHost -configuration Release -destination 'generic/platform=iOS' -derivedDataPath "$CM_BUILD_DIR/HostDerivedData" CODE_SIGNING_ALLOWED=NO build 2>&1 | tee "$CM_BUILD_DIR/native-host-compile.log"
+          app="$CM_BUILD_DIR/HostDerivedData/Build/Products/Release-iphoneos/NativeHost.app"
+          test -f "$app/NativeHost"
+          test -f "$app/native-smoke.json"
+          test -f "$app/native-system.txt"
+          file "$app/NativeHost"
+          otool -L "$app/NativeHost"
+    artifacts:
+      - native-host-compile.log
