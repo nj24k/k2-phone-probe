@@ -1,0 +1,37 @@
+name: Typixa joint support response research CI
+on:
+  push:
+    branches: [typixa-native-compile-probe-20261222]
+    paths: ['.github/workflows/typixa-native-joint-support-ci.yml']
+permissions:
+  contents: read
+concurrency:
+  group: typixa-native-joint-support-ci
+  cancel-in-progress: false
+jobs:
+  independent:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Verify fresh fictional fixture source and native API
+        run: |
+          echo '003e0e2d6e49accbac606addf1eab9cce9e8501d14badc3b2d48f8d8124fb337  native-joint-support-ci.zip' | sha256sum -c -
+          unzip -q native-joint-support-ci.zip -d joint-ci
+          python -m pip install --disable-pip-version-check litert-lm-api==0.21.0
+      - name: Verify pinned public model
+        run: |
+          curl -fL --retry 2 --connect-timeout 20 --max-time 900 'https://huggingface.co/litert-community/gemma-4-E4B-it-litert-lm/resolve/b36a48015f01c40eb6f973fc4dd3b7e67d1f734e/gemma-4-E4B-it.litertlm' -o gemma4e4.litertlm
+          echo '5fe10535721076d52470ace26f54952b1648fbbaf5e56f707e5432a74dc5bd1d  gemma4e4.litertlm' | sha256sum -c -
+      - name: Execute 36 actual fictional responses and record app output separately
+        run: python -u joint-ci/joint_support.py --arm evidence --model "$PWD/gemma4e4.litertlm" --out joint-results/evidence.jsonl
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: typixa-native-joint-support
+          path: joint-results/evidence.jsonl
+          retention-days: 1
+          if-no-files-found: error
