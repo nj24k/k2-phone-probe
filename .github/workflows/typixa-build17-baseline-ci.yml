@@ -1,0 +1,64 @@
+name: Typixa exact build17 baseline CI
+on:
+  push:
+    branches: [typixa-native-compile-probe-20261222]
+    paths: ['.github/workflows/typixa-build17-baseline-ci.yml']
+permissions:
+  contents: read
+concurrency:
+  group: typixa-build17-baseline-ci
+  cancel-in-progress: false
+jobs:
+  baseline-validation:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Verify original test manifest and official pinned CPU runtime
+        run: |
+          set -euo pipefail
+          echo '192910c0d758c325e788976687aa20aebaa64ca5033cf2c2ddcf062dc58dee5a  v17-ci.zip' | sha256sum -c -
+          mkdir -p v17-ci v17-results
+          unzip -q v17-ci.zip -d v17-ci
+          curl -fLsS --retry 2 https://api.github.com/repos/ggml-org/llama.cpp/releases/tags/b12774 -o release.json
+          sha=$(python -c 'import json,re; d=json.load(open("release.json")); a=next(x for x in d["assets"] if x["name"]=="llama-b12774-bin-ubuntu-x64.tar.gz"); h=a["digest"]; assert re.fullmatch("sha256:[0-9a-f]{64}",h); print(h.split(":",1)[1])')
+          curl -fLsS --retry 2 --max-time 240 'https://github.com/ggml-org/llama.cpp/releases/download/b12774/llama-b12774-bin-ubuntu-x64.tar.gz' -o llama.tar.gz
+          echo "$sha  llama.tar.gz" | sha256sum -c -
+          tar -xzf llama.tar.gz
+          test -x llama-b12774/llama-server
+      - name: Verify exact original build17 v7 weights
+        run: |
+          set -euo pipefail
+          for part in part-aa part-ab; do
+            curl -fLsS --retry 2 --connect-timeout 20 --max-time 900 "https://github.com/nj24k/k2-phone-probe/releases/download/v7-model/$part" -o "$part"
+          done
+          cat part-aa part-ab > v7.gguf
+          rm part-aa part-ab
+          test "$(stat -c%s v7.gguf)" -eq 2741248992
+          echo 'dd42fd5455a6f6201689b1ee2df24da8559a1f61656ef512691528e58f7992b0  v7.gguf' | sha256sum -c -
+      - name: Execute only the remaining build17 fictional CI replies
+        run: |
+          set -euo pipefail
+          export LD_LIBRARY_PATH="$PWD/llama-b12774"
+          ./llama-b12774/llama-server -m v7.gguf --host 127.0.0.1 --port 18915 -c 4096 -np 2 -t 4 -tb 4 -ngl 0 --no-ui > v17-server.log 2>&1 &
+          server_pid=$!
+          trap 'kill "$server_pid" 2>/dev/null || true' EXIT
+          for i in $(seq 1 180); do
+            if curl -fsS http://127.0.0.1:18915/health >/dev/null 2>&1; then break; fi
+            kill -0 "$server_pid" || exit 1
+            sleep 1
+          done
+          curl -fsS http://127.0.0.1:18915/health >/dev/null
+          python -u v17-ci/v17_compare.py --out v17-results/v17.jsonl
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: typixa-build17-baseline-remaining
+          path: v17-results/v17.jsonl
+          if-no-files-found: warn
+          retention-days: 1
