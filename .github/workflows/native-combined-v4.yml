@@ -1,0 +1,49 @@
+name: Native combined v4 quality and unseen dialogue test
+on:
+  push:
+    branches: [typixa-native-compile-probe-20261222]
+    paths: [.github/workflows/native-combined-v4.yml]
+permissions:
+  contents: read
+jobs:
+  chat:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arm: base
+            split: holdout
+          - arm: combined
+            split: all
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Verify source and native runtime
+        run: |
+          set -eux
+          echo '9d3eefc5aa58295d0457333e93d18fc6104b5e70f92fc26aaf5458a2a2b4a461  native-combined-v4-ci.zip' | sha256sum -c -
+          mkdir -p /tmp/combined-v4-source /tmp/combined-v4-results
+          unzip native-combined-v4-ci.zip -d /tmp/combined-v4-source
+          python -m pip install --disable-pip-version-check litert-lm-api==0.21.0
+      - name: Verify exact pinned model
+        run: |
+          set -eux
+          curl -fL --retry 2 --max-time 600 https://huggingface.co/litert-community/gemma-4-E4B-it-litert-lm/resolve/b36a48015f01c40eb6f973fc4dd3b7e67d1f734e/gemma-4-E4B-it.litertlm -o /tmp/gemma.litertlm
+          echo '5fe10535721076d52470ace26f54952b1648fbbaf5e56f707e5432a74dc5bd1d  /tmp/gemma.litertlm' | sha256sum -c -
+      - name: Execute actual conversations with genuine prior output
+        env:
+          ARM: ${{ matrix.arm }}
+          SPLIT: ${{ matrix.split }}
+        run: python /tmp/combined-v4-source/combined.py --arm "$ARM" --split "$SPLIT" --model /tmp/gemma.litertlm --out /tmp/combined-v4-results/results.jsonl
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: typixa-native-combined-v4-${{ matrix.arm }}
+          path: /tmp/combined-v4-results/results.jsonl
+          retention-days: 1
