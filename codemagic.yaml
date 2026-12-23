@@ -131,3 +131,26 @@ workflows:
           otool -L "$app/NativeHost"
     artifacts:
       - native-chat-compile.log
+
+  apple-local-model-audit:
+    name: Apple on-device model availability and fictional audit (NO publish)
+    instance_type: mac_mini_m2
+    max_build_duration: 12
+    environment:
+      xcode: latest
+    scripts:
+      - name: Compile public Foundation Models API and check local availability
+        script: |
+          set -euo pipefail
+          cd "$CM_BUILD_DIR"
+          echo 'c7a69ce5715e1499e4a3f4e222b05eb49e169b017040989fd6d74ca4bd890348  afm-mac-ci.zip' | shasum -a 256 -c -
+          mkdir -p afm-audit
+          unzip -q afm-mac-ci.zip -d afm-audit
+          cd afm-audit
+          sw_vers
+          xcrun swiftc -parse-as-library -target arm64-apple-macosx26.0 -framework FoundationModels AFMAudit.swift -o afm-audit 2>&1 | tee "$CM_BUILD_DIR/afm-compile.log"
+          ./afm-audit fixtures.json system.txt "$CM_BUILD_DIR/afm-actual-results.jsonl" 2>&1 | tee "$CM_BUILD_DIR/afm-availability.log"
+    artifacts:
+      - afm-compile.log
+      - afm-availability.log
+      - afm-actual-results.jsonl
