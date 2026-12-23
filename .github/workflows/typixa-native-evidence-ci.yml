@@ -1,0 +1,45 @@
+name: Typixa native evidence CI
+on:
+  push:
+    branches: [typixa-native-compile-probe-20261222]
+    paths: ['.github/workflows/typixa-native-evidence-ci.yml']
+permissions:
+  contents: read
+concurrency:
+  group: typixa-native-evidence-ci
+  cancel-in-progress: false
+jobs:
+  context-validation:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Verify source and install pinned official inference runtime
+        run: |
+          set -euo pipefail
+          echo '46938ce1491206ff1b97c073f283d34027d6ea3eacba647f2bc3c588050d0c65  native-evidence-ci.zip' | sha256sum -c -
+          mkdir -p native-ci native-results
+          unzip -q native-evidence-ci.zip -d native-ci
+          python -m pip install --disable-pip-version-check litert-lm-api==0.21.0
+      - name: Download and verify the pinned public model
+        run: |
+          set -euo pipefail
+          curl -fL --retry 2 --connect-timeout 20 --max-time 900 'https://huggingface.co/litert-community/gemma-4-E4B-it-litert-lm/resolve/b36a48015f01c40eb6f973fc4dd3b7e67d1f734e/gemma-4-E4B-it.litertlm' -o gemma4e4.litertlm
+          test "$(stat -c%s gemma4e4.litertlm)" -eq 3486040064
+          echo '5fe10535721076d52470ace26f54952b1648fbbaf5e56f707e5432a74dc5bd1d  gemma4e4.litertlm' | sha256sum -c -
+      - name: Execute native API fictional support and repair validation
+        run: |
+          set -euo pipefail
+          python -u native-ci/native_evidence.py --model "$PWD/gemma4e4.litertlm" --out "native-results/evidence.jsonl"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: typixa-native-evidence-evidence
+          path: native-results/evidence.jsonl
+          if-no-files-found: warn
+          retention-days: 1
