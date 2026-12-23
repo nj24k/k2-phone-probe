@@ -1,85 +1,18 @@
 workflows:
-  probe-simulator:
-    name: K2 Phone Probe simulator check
+  native-runtime-compile-only:
+    name: Native runtime compile-only (no signing or publishing)
     instance_type: mac_mini_m2
-    max_build_duration: 12
+    max_build_duration: 15
     environment:
       xcode: latest
     scripts:
-      - name: Check the reader and build the simulator app
+      - name: Resolve pinned official LiteRT Swift package and compile iOS library
         script: |
           set -euo pipefail
-          sw_vers
           xcodebuild -version
           xcodebuild -showsdks
-          sh ci/fetch-llama.sh
-          sh tests/run.sh
-          xcodebuild -project K2PhoneProbe.xcodeproj -scheme K2PhoneProbe \
-            -configuration Debug -destination 'generic/platform=iOS Simulator' \
-            -derivedDataPath build CODE_SIGNING_ALLOWED=NO build
-      - name: Launch and capture the probe in light and dark appearance
-        script: |
-          set -euo pipefail
-          device=$(xcrun simctl list devices available --json | python3 -c '
-          import json
-          import sys
-
-          runtimes = json.load(sys.stdin)["devices"]
-          ios = {name.split("iOS-")[-1]: devices for name, devices in runtimes.items() if "iOS-" in name}
-          for version in sorted(ios, key=lambda version: tuple(map(int, version.split("-"))), reverse=True):
-              phones = [device for device in ios[version] if device["name"].startswith("iPhone")]
-              if phones:
-                  phone = next((device for device in phones if device["name"].startswith("iPhone Air")), phones[0])
-                  print(phone["udid"])
-                  break
-          else:
-              sys.exit("No available iPhone simulator")
-          ')
-          mkdir -p artifacts
-          xcrun simctl bootstatus "$device" -b
-          xcrun simctl install "$device" build/Build/Products/Debug-iphonesimulator/K2PhoneProbe.app
-          xcrun simctl ui "$device" appearance light
-          xcrun simctl launch "$device" com.nj24k.k2phoneprobe
-          sleep 2
-          xcrun simctl io "$device" screenshot artifacts/probe-light.png
-          xcrun simctl ui "$device" appearance dark
-          sleep 2
-          xcrun simctl io "$device" screenshot artifacts/probe-dark.png
+          xcodebuild -resolvePackageDependencies -scheme TypixaNativeProbe
+          xcodebuild -scheme TypixaNativeProbe -configuration Release -destination 'generic/platform=iOS' -derivedDataPath "$CM_BUILD_DIR/DerivedData" CODE_SIGNING_ALLOWED=NO build 2>&1 | tee "$CM_BUILD_DIR/native-runtime-compile.log"
+          test -f "$CM_BUILD_DIR/native-runtime-compile.log"
     artifacts:
-      - artifacts/*.png
-
-  probe-internal-testflight:
-    name: K2 Phone Probe internal TestFlight
-    instance_type: mac_mini_m2
-    max_build_duration: 12
-    integrations:
-      app_store_connect: Typixa Apple
-    environment:
-      xcode: latest
-      ios_signing:
-        distribution_type: app_store
-        bundle_identifier: com.nj24k.k2phoneprobe
-    scripts:
-      - name: Sign and package the internal TestFlight build
-        script: |
-          set -euo pipefail
-          sw_vers
-          xcodebuild -version
-          xcodebuild -showsdks
-          sh ci/fetch-llama.sh
-          curl -fL --retry 3 https://github.com/nj24k/k2-phone-probe/releases/download/v7-model/part-aa -o /tmp/part-aa && curl -fL --retry 3 https://github.com/nj24k/k2-phone-probe/releases/download/v7-model/part-ab -o /tmp/part-ab && cat /tmp/part-aa /tmp/part-ab > Probe/typixa-v2.gguf && ls -lh Probe/typixa-v2.gguf && echo "dd42fd5455a6f6201689b1ee2df24da8559a1f61656ef512691528e58f7992b0  Probe/typixa-v2.gguf" | shasum -a 256 -c -
-          xcodebuild -project K2PhoneProbe.xcodeproj -scheme K2PhoneProbe -configuration Release -destination generic/platform=iOS -derivedDataPath /tmp/check CODE_SIGNING_ALLOWED=NO build 2>&1 | grep -E "error:|warning:" | head -50; echo CHECK_DONE
-          export_options="$CM_BUILD_DIR/export_options.plist"
-          xcode-project use-profiles --project K2PhoneProbe.xcodeproj \
-            --export-options-plist "$export_options" \
-            --custom-export-options='{"testFlightInternalTestingOnly": true, "manageAppVersionAndBuildNumber": false}'
-          test "$(plutil -extract testFlightInternalTestingOnly raw -o - "$export_options")" = true
-          xcode-project build-ipa --project K2PhoneProbe.xcodeproj \
-            --scheme K2PhoneProbe --export-options-plist "$export_options"
-    artifacts:
-      - build/ios/ipa/*.ipa
-      - /tmp/xcodebuild_logs/*.log
-    publishing:
-      app_store_connect:
-        auth: integration
-        submit_to_app_store: false
+      - native-runtime-compile.log
