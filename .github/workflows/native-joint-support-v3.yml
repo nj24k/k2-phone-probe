@@ -1,0 +1,38 @@
+name: Native joint support v3 boundary and holdout
+on:
+  push:
+    branches: [typixa-native-compile-probe-20261222]
+    paths: [.github/workflows/native-joint-support-v3.yml]
+permissions:
+  contents: read
+jobs:
+  boundary:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Verify exact source and native runtime
+        run: |
+          set -eux
+          echo '453cbec0ab14227a6e8370a2000c54d038b99dc4a3ab45f7b93896bddaaf660a  native-joint-support-v3-ci.zip' | sha256sum -c -
+          mkdir -p /tmp/joint-v3-source /tmp/joint-v3-results
+          unzip native-joint-support-v3-ci.zip -d /tmp/joint-v3-source
+          python -m pip install --disable-pip-version-check litert-lm-api==0.21.0
+      - name: Verify exact public model
+        run: |
+          set -eux
+          curl -fL --retry 2 --max-time 600 https://huggingface.co/litert-community/gemma-4-E4B-it-litert-lm/resolve/b36a48015f01c40eb6f973fc4dd3b7e67d1f734e/gemma-4-E4B-it.litertlm -o /tmp/gemma.litertlm
+          echo '5fe10535721076d52470ace26f54952b1648fbbaf5e56f707e5432a74dc5bd1d  /tmp/gemma.litertlm' | sha256sum -c -
+      - name: Execute 64 actual fictional responses
+        run: python /tmp/joint-v3-source/joint_support.py --arm evidence --model /tmp/gemma.litertlm --out /tmp/joint-v3-results/evidence.jsonl
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: typixa-native-joint-support-v3
+          path: /tmp/joint-v3-results/evidence.jsonl
+          retention-days: 1
