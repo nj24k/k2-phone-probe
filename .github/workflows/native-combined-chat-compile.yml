@@ -1,0 +1,35 @@
+name: Combined candidate iPhone ARM64 compile only
+on:
+  push:
+    branches: [typixa-native-compile-probe-20261222]
+    paths: [.github/workflows/native-combined-chat-compile.yml]
+permissions:
+  contents: read
+jobs:
+  compile:
+    runs-on: macos-26
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify source and compile unsigned device target
+        run: |
+          set -euxo pipefail
+          echo '8b6d2a2d7f43fbb7c985c24cffe6c3fb869f3b809af82f8d233edd80fe7ad777  native-combined-chat-compile.zip' | shasum -a 256 -c -
+          mkdir -p /tmp/typixa-ios-compile
+          unzip -q native-combined-chat-compile.zip -d /tmp/typixa-ios-compile
+          cd /tmp/typixa-ios-compile/native-combined-chat-compile
+          xcodebuild -version
+          xcodebuild -project NativeHost.xcodeproj -scheme NativeHost -configuration Release -destination 'generic/platform=iOS' -derivedDataPath /tmp/typixa-ios-build CODE_SIGNING_ALLOWED=NO build 2>&1 | tee /tmp/typixa-ios-compile.log
+          app=/tmp/typixa-ios-build/Build/Products/Release-iphoneos/NativeHost.app
+          test -f "$app/NativeHost"
+          file "$app/NativeHost"
+          test -f "$app/native-smoke.json"
+          test ! -e "$app/candidate.litertlm"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: native-combined-compile-log
+          path: /tmp/typixa-ios-compile.log
+          retention-days: 1
