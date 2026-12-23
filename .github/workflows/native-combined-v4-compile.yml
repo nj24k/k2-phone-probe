@@ -1,0 +1,49 @@
+name: Corrected v4 native compile and parity only
+on:
+  push:
+    branches: [typixa-native-compile-probe-20261222]
+    paths: [.github/workflows/native-combined-v4-compile.yml]
+permissions:
+  contents: read
+jobs:
+  parity:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Compile pure Swift and verify exact observed fixture parity
+        run: |
+          set -eux
+          echo 'ff18ea2bc2312a7010e16e5606eb2808a3903660f6f2011f3c35156a09c9c523  native-combined-v4-compile-and-parity.zip' | sha256sum -c -
+          unzip -q native-combined-v4-compile-and-parity.zip -d /tmp/typixa-v4
+          cd /tmp/typixa-v4/native-combined-v4-compile-and-parity/parity
+          swiftc NativeJointSupportGate.swift NativeContextualDeparture.swift main.swift -o parity
+          ./parity parity.json departure-parity.json
+  compile:
+    runs-on: macos-26
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify exact source and compile unsigned iPhone target
+        run: |
+          set -euxo pipefail
+          echo 'ff18ea2bc2312a7010e16e5606eb2808a3903660f6f2011f3c35156a09c9c523  native-combined-v4-compile-and-parity.zip' | shasum -a 256 -c -
+          unzip -q native-combined-v4-compile-and-parity.zip -d /tmp/typixa-v4
+          cd /tmp/typixa-v4/native-combined-v4-compile-and-parity/native-combined-v4-chat-compile
+          xcodebuild -version
+          xcodebuild -project NativeHost.xcodeproj -scheme NativeHost -configuration Release -destination 'generic/platform=iOS' -derivedDataPath /tmp/typixa-v4-build CODE_SIGNING_ALLOWED=NO build 2>&1 | tee /tmp/typixa-v4-compile.log
+          app=/tmp/typixa-v4-build/Build/Products/Release-iphoneos/NativeHost.app
+          test -f "$app/NativeHost"
+          file "$app/NativeHost"
+          test -f "$app/native-smoke.json"
+          test ! -e "$app/candidate.litertlm"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: native-v4-compile-log
+          path: /tmp/typixa-v4-compile.log
+          retention-days: 1
