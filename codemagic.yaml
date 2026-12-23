@@ -107,3 +107,27 @@ workflows:
     artifacts:
       - preflight-size-report.txt
       - preflight-archive.log
+
+  native-chat-compile-only:
+    name: Native chat interface (compile only, no upload)
+    instance_type: mac_mini_m2
+    max_build_duration: 15
+    environment:
+      xcode: latest
+    scripts:
+      - name: Compile and link isolated chat interface for iPhone ARM64
+        script: |
+          set -euo pipefail
+          cd "$CM_BUILD_DIR"
+          echo 'cfa8598b6a48cb64d8a1778f29d68f0f6e153c61d10d90e2e45d9a77ed47ac40  native-chat-compile-only.zip' | shasum -a 256 -c -
+          chat_dir=$(mktemp -d)
+          unzip -q native-chat-compile-only.zip -d "$chat_dir"
+          cd "$chat_dir"
+          xcodebuild -project NativeHost.xcodeproj -scheme NativeHost -configuration Release -destination 'generic/platform=iOS' -derivedDataPath "$CM_BUILD_DIR/ChatDerivedData" CODE_SIGNING_ALLOWED=NO build 2>&1 | tee "$CM_BUILD_DIR/native-chat-compile.log"
+          app="$CM_BUILD_DIR/ChatDerivedData/Build/Products/Release-iphoneos/NativeHost.app"
+          test -s "$app/NativeHost"
+          test ! -e "$app/candidate.litertlm"
+          file "$app/NativeHost"
+          otool -L "$app/NativeHost"
+    artifacts:
+      - native-chat-compile.log
