@@ -1,0 +1,54 @@
+name: MiniCPM15B focused quality screen
+on:
+  push:
+    branches: [typixa-native-compile-probe-20261222]
+    paths: [.github/workflows/minicpm15-screen.yml]
+permissions:
+  contents: read
+jobs:
+  screen:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify bounded source and free runner capacity
+        run: |
+          set -eux
+          df -h .; free -h
+          test $(df --output=avail -B1 . | tail -1) -gt 10000000000
+          echo '97ac8acff891812d71b8a44bc26bcc45fb8ab65133237d17292c18208a6ba8e3  minicpm15-screen.zip' | sha256sum -c -
+          unzip minicpm15-screen.zip -d /tmp/minicpm-screen
+          mkdir -p /tmp/minicpm-output /tmp/llama-minicpm
+      - name: Download pinned runtime and public weights
+        run: |
+          set -eux
+          cd /tmp/llama-minicpm
+          curl -fL --retry 2 --max-time 180 https://github.com/ggml-org/llama.cpp/releases/download/b12951/llama-b12951-bin-ubuntu-x64.tar.gz -o runtime.tgz
+          echo '764e4b0bd3d2e1cdcbb0e2fd5e2dcb4eba706e46f3b56937e165d4f67c732deb  runtime.tgz' | sha256sum -c -
+          tar xzf runtime.tgz
+          curl -fL --retry 2 --max-time 900 https://huggingface.co/openbmb/MiniCPM5-15B-A2.5B-GGUF/resolve/e88cc63bb2e3644af269d7e3be42241b08e66f5f/MiniCPM5-15B-A2.5B-Q4_K_M.gguf -o model.gguf
+          echo '658e7b698a9ad0a7bd061b9a676a48c5c6acc0cf8bb98e327d6b3c8b306cf523  model.gguf' | sha256sum -c - | tee /tmp/minicpm-output/model-sha.txt
+      - name: Run actual native chat inference
+        run: |
+          set -eux
+          cd /tmp/llama-minicpm
+          server=$(find . -name llama-server -type f | head -1)
+          test -x "$server"
+          export LD_LIBRARY_PATH=$(dirname "$server")
+          "$server" -m model.gguf -a MiniCPM5-15B-A2.5B -ngl 0 -t 4 -c 4096 -np 2 --jinja --port 18915 --host 127.0.0.1 > /tmp/minicpm-output/runtime.log 2>&1 &
+          pid=$!
+          trap 'kill "$pid" 2>/dev/null || true' EXIT
+          for i in $(seq 1 120); do curl -fsS http://127.0.0.1:18915/health && break; kill -0 "$pid"; sleep 2; done
+          curl -fsS http://127.0.0.1:18915/health
+          python3 /tmp/minicpm-screen/screen.py --out /tmp/minicpm-output/results.jsonl
+          wc -l /tmp/minicpm-output/results.jsonl
+          test $(wc -l </tmp/minicpm-output/results.jsonl) -eq 35
+      - name: Preserve completed outputs and runtime diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: typixa-minicpm15-screen
+          path: /tmp/minicpm-output/
+          retention-days: 2
