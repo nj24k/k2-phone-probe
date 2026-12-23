@@ -1,0 +1,43 @@
+name: Typixa native support evidence CI
+on:
+  push:
+    branches: [typixa-native-compile-probe-20261222]
+    paths: ['.github/workflows/typixa-native-support-anchor-ci.yml']
+permissions:
+  contents: read
+concurrency:
+  group: typixa-native-support-anchor-ci
+  cancel-in-progress: false
+jobs:
+  compare:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        arm: [base, evidence]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Verify synthetic fixtures and native API
+        run: |
+          echo '17dc545a5c1a7f8b8ee241026dbe8501562c530556e188dc2cedb82334436503  native-support-anchor-ci.zip' | sha256sum -c -
+          unzip -q native-support-anchor-ci.zip -d support-ci
+          python -m pip install --disable-pip-version-check litert-lm-api==0.21.0
+      - name: Verify pinned public model
+        run: |
+          curl -fL --retry 2 --connect-timeout 20 --max-time 900 'https://huggingface.co/litert-community/gemma-4-E4B-it-litert-lm/resolve/b36a48015f01c40eb6f973fc4dd3b7e67d1f734e/gemma-4-E4B-it.litertlm' -o gemma4e4.litertlm
+          echo '5fe10535721076d52470ace26f54952b1648fbbaf5e56f707e5432a74dc5bd1d  gemma4e4.litertlm' | sha256sum -c -
+      - name: Execute 30 actual fictional support-context replies
+        env:
+          TEST_ARM: ${{ matrix.arm }}
+        run: python -u support-ci/support_anchor.py --arm "$TEST_ARM" --model "$PWD/gemma4e4.litertlm" --out "support-results/$TEST_ARM.jsonl"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: typixa-native-support-anchor-${{ matrix.arm }}
+          path: support-results/${{ matrix.arm }}.jsonl
+          retention-days: 1
+          if-no-files-found: error
