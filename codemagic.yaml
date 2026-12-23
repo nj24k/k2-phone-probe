@@ -67,3 +67,43 @@ workflows:
           xcodebuild -scheme TypixaNativeProbe -configuration Release -destination 'generic/platform=iOS' -derivedDataPath "$CM_BUILD_DIR/ParityDerivedData" CODE_SIGNING_ALLOWED=NO build 2>&1 | tee "$CM_BUILD_DIR/native-parity-compile.log"
     artifacts:
       - native-parity-compile.log
+
+  native-archive-preflight-no-publish:
+    name: Internal candidate signing preflight (NO upload)
+    instance_type: mac_mini_m2
+    max_build_duration: 25
+    integrations:
+      app_store_connect: Typixa Apple
+    environment:
+      xcode: latest
+      ios_signing:
+        distribution_type: app_store
+        bundle_identifier: com.nj24k.k2phoneprobe
+    scripts:
+      - name: Verify candidate-only model and prepare diagnostic target
+        script: |
+          set -euo pipefail
+          cd "$CM_BUILD_DIR"
+          echo 'f0e4b28dbdb35bc937a0246272757b03c324e0d82df66025c130008ba715fc6d  signing-preflight-candidate.zip' | shasum -a 256 -c -
+          mkdir -p candidate-preflight
+          unzip -q signing-preflight-candidate.zip -d candidate-preflight
+          cd candidate-preflight
+          curl -fLsS --retry 2 --connect-timeout 20 --max-time 900 'https://huggingface.co/litert-community/gemma-4-E4B-it-litert-lm/resolve/b36a48015f01c40eb6f973fc4dd3b7e67d1f734e/gemma-4-E4B-it.litertlm' -o NativeHost/candidate.litertlm
+          test "$(stat -f%z NativeHost/candidate.litertlm)" -eq 3486040064
+          echo '5fe10535721076d52470ace26f54952b1648fbbaf5e56f707e5432a74dc5bd1d  NativeHost/candidate.litertlm' | shasum -a 256 -c -
+          test -z "$(find NativeHost -name '*.gguf' -print)"
+      - name: Sign and export app without publishing
+        script: |
+          set -euo pipefail
+          cd "$CM_BUILD_DIR/candidate-preflight"
+          export_options="$CM_BUILD_DIR/preflight_export_options.plist"
+          xcode-project use-profiles --project NativeHost.xcodeproj --export-options-plist "$export_options" --custom-export-options='{"testFlightInternalTestingOnly": true, "manageAppVersionAndBuildNumber": false}'
+          test "$(plutil -extract testFlightInternalTestingOnly raw -o - "$export_options")" = true
+          xcode-project build-ipa --project NativeHost.xcodeproj --scheme NativeHost --export-options-plist "$export_options" 2>&1 | tee "$CM_BUILD_DIR/preflight-archive.log"
+          ipa=$(find build/ios/ipa -type f -name '*.ipa' -print -quit)
+          test -s "$ipa"
+          python3 -c 'import sys,zipfile; z=zipfile.ZipFile(sys.argv[1]); n=[i for i in z.infolist() if i.filename.startswith("Payload/")]; s=sum(i.file_size for i in n); m=[i for i in n if i.filename.endswith("/candidate.litertlm")]; assert len(m)==1 and m[0].file_size==3486040064; assert not any(i.filename.endswith(".gguf") for i in n); assert any("/Frameworks/CLiteRTLM.framework/CLiteRTLM" in i.filename for i in n); assert s<4000000000,(s,"over conservative limit"); print("Verified uncompressed payload bytes:",s,"candidate bytes:",m[0].file_size,"no GGUF, native framework embedded")' "$ipa" | tee "$CM_BUILD_DIR/preflight-size-report.txt"
+          echo 'Internal-only export verified. No upload or TestFlight publishing.' | tee -a "$CM_BUILD_DIR/preflight-size-report.txt"
+    artifacts:
+      - preflight-size-report.txt
+      - preflight-archive.log
