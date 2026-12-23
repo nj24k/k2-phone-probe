@@ -46,3 +46,24 @@ workflows:
           otool -L "$app/NativeHost"
     artifacts:
       - native-host-compile.log
+
+  native-parity-compile-only:
+    name: Native conditional parity adapter (compile only)
+    instance_type: mac_mini_m2
+    max_build_duration: 15
+    environment:
+      xcode: latest
+    scripts:
+      - name: Validate and compile native parity adapter
+        script: |
+          set -euo pipefail
+          cd "$CM_BUILD_DIR"
+          echo '260fe92f792f79839ae0e19b6d0d31a6327d4bd38f8a8432f3555a037958dff2  native-parity-draft.zip' | shasum -a 256 -c -
+          package_dir=$(mktemp -d)
+          cp Package.swift "$package_dir/Package.swift"
+          cp -R Sources "$package_dir/Sources"
+          unzip -q native-parity-draft.zip -d "$package_dir/Sources/TypixaNativeProbe"
+          cd "$package_dir"
+          xcodebuild -scheme TypixaNativeProbe -configuration Release -destination 'generic/platform=iOS' -derivedDataPath "$CM_BUILD_DIR/ParityDerivedData" CODE_SIGNING_ALLOWED=NO build 2>&1 | tee "$CM_BUILD_DIR/native-parity-compile.log"
+    artifacts:
+      - native-parity-compile.log
