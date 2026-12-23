@@ -1,0 +1,24 @@
+name: Swift support decision parity
+on:
+  push:
+    branches: [typixa-native-compile-probe-20261222]
+    paths: [.github/workflows/native-joint-swift-parity.yml]
+permissions:
+  contents: read
+jobs:
+  parity:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Compile and verify pure Swift fixture decisions
+        run: |
+          set -eux
+          echo '002e71638fa9af3b812c8c7e6b5805541105ec26b99b263f3f75bf503bd08736  native-joint-swift-draft.zip' | sha256sum -c -
+          unzip native-joint-swift-draft.zip -d /tmp/typixa-parity
+          cd /tmp/typixa-parity
+          swiftc --version
+          swiftc NativeJointSupportGate.swift main.swift -o parity
+          ./parity parity.json
