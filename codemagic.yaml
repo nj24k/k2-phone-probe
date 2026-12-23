@@ -11,8 +11,13 @@ workflows:
           set -euo pipefail
           xcodebuild -version
           xcodebuild -showsdks
-          xcodebuild -resolvePackageDependencies -scheme TypixaNativeProbe
-          xcodebuild -scheme TypixaNativeProbe -configuration Release -destination 'generic/platform=iOS' -derivedDataPath "$CM_BUILD_DIR/DerivedData" CODE_SIGNING_ALLOWED=NO build 2>&1 | tee "$CM_BUILD_DIR/native-runtime-compile.log"
+          package_dir=$(mktemp -d)
+          cp "$CM_BUILD_DIR/Package.swift" "$package_dir/Package.swift"
+          cp -R "$CM_BUILD_DIR/Sources" "$package_dir/Sources"
+          cd "$package_dir"
+          xcodebuild -list
+          xcodebuild -resolvePackageDependencies -scheme TypixaNativeProbe 2>&1 | tee "$CM_BUILD_DIR/native-runtime-compile.log"
+          xcodebuild -scheme TypixaNativeProbe -configuration Release -destination 'generic/platform=iOS' -derivedDataPath "$CM_BUILD_DIR/DerivedData" CODE_SIGNING_ALLOWED=NO build 2>&1 | tee -a "$CM_BUILD_DIR/native-runtime-compile.log"
           test -f "$CM_BUILD_DIR/native-runtime-compile.log"
     artifacts:
       - native-runtime-compile.log
