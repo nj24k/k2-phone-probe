@@ -82,3 +82,53 @@ workflows:
       app_store_connect:
         auth: integration
         submit_to_app_store: false
+
+  jan-testflight-status:
+    name: Verify Jan internal TestFlight status (read-only)
+    instance_type: mac_mini_m2
+    max_build_duration: 6
+    integrations:
+      app_store_connect: Typixa Apple
+    scripts:
+      - name: Check exact build 21 in App Store Connect
+        script: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import json
+          import subprocess
+          def query(args):
+              p = subprocess.run(["app-store-connect", *args], capture_output=True, text=True)
+              if p.returncode != 0:
+                  raise SystemExit("Read-only Apple query failed (exit %d)." % p.returncode)
+              try:
+                  return json.loads(p.stdout)
+              except ValueError:
+                  raise SystemExit("Apple query did not return valid JSON; status unknown.")
+          def records(obj):
+              if isinstance(obj, list):
+                  return obj
+              if isinstance(obj, dict):
+                  data = obj.get("data", obj)
+                  return data if isinstance(data, list) else [data]
+              raise SystemExit("Unexpected Apple response shape; status unknown.")
+          def attr(record):
+              return record.get("attributes", record)
+          items = records(query(["apps", "builds", "--json",
+                      "--build-version-number", "21",
+                      "--pre-release-version", "1.0", "--platform", "IOS", "6839793988"]))
+          matches = [r for r in items if str(attr(r).get("version", "")) == "21"]
+          if not matches:
+              if items:
+                  raise SystemExit("Unexpected build response; status unknown.")
+              print("BUILD_21_FOUND=false")
+          for r in matches:
+              print("BUILD_21_FOUND=true")
+              a = attr(r)
+              print(json.dumps({k: a.get(k) for k in ("version", "processingState", "expired", "uploadedDate")}))
+              rid = r.get("id")
+              if not isinstance(rid, str) or not rid:
+                  raise SystemExit("Build found, but beta details ID unavailable.")
+              for detail in records(query(["builds", "beta-details", "--json", rid])):
+                  b = attr(detail)
+                  print(json.dumps({k: b.get(k) for k in ("internalBuildState", "externalBuildState", "autoNotifyEnabled")}))
+          PY
