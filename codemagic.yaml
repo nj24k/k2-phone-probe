@@ -93,7 +93,10 @@ workflows:
       - name: Read only group and build links
         script: |
           set -euo pipefail
-          python3 - <<'PY'
+          py="/Users/builder/.local/share/uv/tools/codemagic-cli-tools/bin/python"
+          test -x "$py"
+          "$py" -c 'import codemagic.tools.app_store_connect'
+          "$py" - <<'PY'
           import contextlib
           import hashlib
           import json
