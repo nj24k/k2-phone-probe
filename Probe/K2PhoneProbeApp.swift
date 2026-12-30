@@ -5,7 +5,17 @@ import UniformTypeIdentifiers
 @main
 struct K2PhoneProbeApp: App {
     var body: some Scene {
-        WindowGroup { NavigationStack { QwenProbeView() } }
+        WindowGroup {
+            NavigationStack {
+                List {
+                    Section("On this iPhone") {
+                        NavigationLink("Jan v3.5 4B") { JanProbeView() }
+                        NavigationLink("Typixa · build 17 baseline") { QwenProbeView() }
+                    }
+                    Text("Choose one model at a time. Jan starts with its own empty chat.").font(.footnote)
+                }.navigationTitle("K2 Phone Probe")
+            }
+        }
     }
 }
 

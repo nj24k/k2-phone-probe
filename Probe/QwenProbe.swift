@@ -91,6 +91,7 @@ struct QwenProbeView: View {
             }
         }
         .navigationTitle("Typixa")
+        .navigationBarBackButtonHidden(busy)
         .toolbar { ToolbarItem(placement: .topBarTrailing) { Button(action: resetChat) { Image(systemName: "trash") }.accessibilityLabel("Clear chat") } }
         .onAppear {
             loadHistory()
@@ -187,6 +188,13 @@ final class TypixaEngine: @unchecked Sendable {
     private var ctx: OpaquePointer?
     private var sampler: UnsafeMutablePointer<llama_sampler>?
     private var grantedURL: URL?
+
+    deinit {
+        if let sampler { llama_sampler_free(sampler) }
+        if let ctx { llama_free(ctx) }
+        if let model { llama_model_free(model) }
+        grantedURL?.stopAccessingSecurityScopedResource()
+    }
 
     func load(_ url: URL) -> String {
 #if targetEnvironment(simulator)

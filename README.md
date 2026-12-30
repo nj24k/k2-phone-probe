@@ -29,3 +29,23 @@ References: [Apple: run on a physical device](https://developer.apple.com/docume
 ## Portable checks
 
 From this directory: `sh tests/run.sh`. This checks the actual C reader on Linux, not the Apple-specific APIs, UI, provisioning or iPhone behavior.
+
+### Internal build 21: opt-in Jan v3.5 4B test
+
+Launch **K2 Phone Probe**, select **Jan v3.5 4B**, and tap **Download / open Jan**
+on Wi-Fi. Keep the screen open for the initial 2.72 GB download. After
+verification the weights are reused and chat runs offline. Jan messages live
+only in that session. **Models** returns to the picker; **Typixa · build 17
+baseline** uses the existing bundled model and existing chat history.
+
+The trial pins the publisher's Apache-2.0 Q4_K_M GGUF at revision
+`2b0fcab0066198e78f7c004a0815179fbce13985`, exact 2,716,066,656 bytes,
+SHA-256 `2f5305d93100ad9105eeb47c45ef1af99ba6d568c734fc267b0628b3be41c07a`.
+The client uses Jan's plain, tool-free ChatML format, leaves the system
+persona unset, and uses temperature 0.7, top-p 0.8, top-k 20. Context is
+bounded to 1,024 tokens (up to 800 prompt + 224 reply), batch 64, microbatch
+32. Prompts are not sent to the model host. Downloads are streamed to disk
+and inspected in 1 MiB chunks, not held in memory. The build's app ID is the
+internal probe; it does not change production Typixa or publish to the store.
+
+Source: https://huggingface.co/janhq/Jan-v3.5-4B-gguf
