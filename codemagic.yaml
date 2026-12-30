@@ -213,3 +213,185 @@ workflows:
                   print("Jan group audit did not complete ("+type(e).__name__+"); no assignment.")
                   sys.exit(1)
           PY
+
+  jan-assign-established-internal-group:
+    name: Assign build 21 to verified existing internal group
+    instance_type: mac_mini_m2
+    max_build_duration: 6
+    integrations:
+      app_store_connect: Typixa Apple
+    scripts:
+      - name: Verify both prior builds and assign build 21 only
+        script: |
+          set -euo pipefail
+          py="/Users/builder/.local/share/uv/tools/codemagic-cli-tools/bin/python"
+          test -x "$py"
+          "$py" -c 'import codemagic.tools.app_store_connect'
+          "$py" - <<'PY'
+          import contextlib
+          import hashlib
+          import json
+          import logging
+          import re
+          import subprocess
+          import sys
+          from urllib.parse import urlparse
+          from codemagic.tools.app_store_connect import AppStoreConnect
+          
+          API = "https://api.appstoreconnect.apple.com/v1"
+          APP_ID = "6839793988"
+          BUNDLE_ID = "com.nj24k.k2phoneprobe"
+          
+          def secret_safe_client():
+              # Use the preconfigured integration via the installed official CLI's credential resolution.
+              # Never access or print any key/JWT; suppress library logging and keep auth inside CI.
+              logging.disable(logging.CRITICAL)
+              sys.argv = ["app-store-connect", "apps", "get", "--json", "--disable-jwt-cache",
+                          "--api-unauthorized-retries", "1", "--api-server-error-retries", "1", APP_ID]
+              with contextlib.redirect_stdout(open("/dev/null", "w")), contextlib.redirect_stderr(open("/dev/null", "w")):
+                  _, args = AppStoreConnect._resolve_cli_invocation_arg()
+                  tool = AppStoreConnect.from_cli_args(args)
+                  return tool.api_client.session
+          
+          def safe_id(x):
+              if not isinstance(x,str) or not re.fullmatch(r"[A-Za-z0-9-]{1,96}", x):
+                  raise ValueError("unexpected resource ID")
+              return x
+          
+          def cli_build(n):
+              p=subprocess.run(["app-store-connect", "apps", "builds", "--json", "--build-version-number",
+                                str(n),"--pre-release-version","1.0","--platform","IOS",APP_ID],
+                               capture_output=True,text=True,timeout=30)
+              if p.returncode:
+                  raise ValueError("build lookup failed")
+              raw=json.loads(p.stdout)
+              if isinstance(raw,dict):
+                  raw=raw.get("data")
+              if not isinstance(raw,list) or len(raw)>1:
+                  raise ValueError("unexpected build result")
+              if not raw:
+                  return None
+              b=raw[0]; a=b.get("attributes",b)
+              if str(a.get("version"))!=str(n):
+                  raise ValueError("build number mismatch")
+              return {"id":safe_id(b["id"]), "state":a.get("processingState"), "expired":a.get("expired")}
+          
+          def get_json(session,url,params=None):
+              u=urlparse(url)
+              if u.scheme!="https" or u.netloc!="api.appstoreconnect.apple.com" or not u.path.startswith("/v1/"):
+                  raise ValueError("unexpected Apple API destination")
+              response=session.get(url,params=params,timeout=(10,20),allow_redirects=False)
+              if response.status_code!=200:
+                  raise ValueError("Apple read query failed")
+              data=response.json()
+              if not isinstance(data,dict) or "data" not in data:
+                  raise ValueError("unknown Apple response")
+              return data
+          
+          def page(session,url,params=None):
+              rows=[]
+              expected_path=urlparse(url).path
+              for _ in range(20):
+                  obj=get_json(session,url,params)
+                  if not isinstance(obj["data"],list):
+                      raise ValueError("expected list")
+                  rows.extend(obj["data"])
+                  nxt=obj.get("links",{}).get("next")
+                  if not nxt:
+                      return rows
+                  if urlparse(nxt).path!=expected_path:
+                      raise ValueError("unexpected pagination path")
+                  url=nxt; params=None
+              raise ValueError("pagination limit; incomplete data")
+          
+          def inspect(session):
+              app=get_json(session,API+"/apps/"+APP_ID,{"fields[apps]":"bundleId"})["data"]
+              if app.get("id")!=APP_ID or app.get("attributes",{}).get("bundleId")!=BUNDLE_ID:
+                  raise ValueError("app/bundle mismatch")
+              builds={n:cli_build(n) for n in (17,19,21)}
+              target=builds[21]
+              if target is None or target["state"]!="VALID" or target["expired"] is not False:
+                  raise ValueError("target is not valid")
+              groups=page(session,API+"/apps/"+APP_ID+"/betaGroups",
+                          {"limit":200,"fields[betaGroups]":"isInternalGroup,hasAccessToAllBuilds,publicLinkEnabled"})
+              if len(groups)>20:
+                  raise ValueError("unexpected group count")
+              result=[]
+              for g in groups:
+                  gid=safe_id(g["id"]); a=g["attributes"]
+                  if a.get("isInternalGroup") not in (True,False) or a.get("hasAccessToAllBuilds") not in (True,False):
+                      raise ValueError("unknown group scope")
+                  linked=page(session,API+"/betaGroups/"+gid+"/builds",
+                              {"limit":200,"fields[builds]":"version"})
+                  ids={safe_id(row["id"]) for row in linked}
+                  fp=hashlib.sha256(gid.encode()).hexdigest()
+                  entry={"fingerprint":fp,"internal":a["isInternalGroup"],"allBuilds":a["hasAccessToAllBuilds"],
+                         "publicLinkEnabled":a.get("publicLinkEnabled"),
+                         "explicitLinks":{str(n): bool(b and b["id"] in ids) for n,b in builds.items()}}
+                  result.append((gid,entry))
+              return builds,result
+          
+          def public_summary(builds,groups):
+              return {"appBundleVerified":True,"builds":{str(n):None if b is None else {"state":b["state"],"expired":b["expired"]} for n,b in builds.items()},
+                      "groups":[entry for _,entry in groups]}
+          
+          EXPECTED = "b6c895ab3b0bc3a8f26c8871bd0388994801f579460563c5146b48feeaa0cfb2"
+          
+          def verified_group(builds, groups):
+              if any(builds.get(n) is None or builds[n]["state"] != "VALID" or builds[n]["expired"] is not False for n in (17,19,21)):
+                  raise ValueError("prior or target build unavailable")
+              if len(groups)!=1:
+                  raise ValueError("group changed or ambiguous")
+              gid,entry=groups[0]
+              if hashlib.sha256(gid.encode()).hexdigest()!=EXPECTED or entry["fingerprint"]!=EXPECTED:
+                  raise ValueError("group identity changed")
+              if entry["internal"] is not True or entry["allBuilds"] is not False or entry["publicLinkEnabled"] not in (False,None):
+                  raise ValueError("group scope changed")
+              if entry["explicitLinks"]["17"] is not True or entry["explicitLinks"]["19"] is not True:
+                  raise ValueError("prior group relationships changed")
+              return gid,entry
+          
+          def audit_beta_state(build_id):
+              p=subprocess.run(["app-store-connect","builds","beta-details","--json",safe_id(build_id)],
+                               capture_output=True,text=True,timeout=30)
+              if p.returncode:
+                  raise ValueError("beta details unavailable")
+              b=json.loads(p.stdout)
+              if isinstance(b,dict) and "data" in b:
+                  b=b["data"]
+              if isinstance(b,list) and len(b)==1:
+                  b=b[0]
+              if not isinstance(b,dict):
+                  raise ValueError("unexpected beta details")
+              a=b.get("attributes",b)
+              return {k:a.get(k) for k in ("internalBuildState","externalBuildState","autoNotifyEnabled")}
+          
+          def assign_only_21(session):
+              builds,groups=inspect(session)
+              gid,entry=verified_group(builds,groups)
+              bid=builds[21]["id"]
+              print("PRECHECK="+json.dumps(public_summary(builds,groups),sort_keys=True),flush=True)
+              if entry["explicitLinks"]["21"] is True:
+                  print("Build 21 is already in the established group; no write.")
+              else:
+                  response=session.post(API+"/betaGroups/"+safe_id(gid)+"/relationships/builds",
+                          json={"data":[{"type":"builds","id":safe_id(bid)}]},
+                          timeout=(10,20),allow_redirects=False)
+                  if response.status_code != 204:
+                      raise ValueError("Apple group assignment not confirmed; do not retry")
+                  print("APPLE_RELATIONSHIP_POST_204=true",flush=True)
+              current,groups=inspect(session)
+              _,after=verified_group(current,groups)
+              if current[21]["id"]!=bid or after["explicitLinks"]["21"] is not True:
+                  raise ValueError("Build 21 relationship not yet verified; do not retry")
+              print("BUILD21_ESTABLISHED_GROUP_VERIFIED=true",flush=True)
+              print("POSTCHECK="+json.dumps(public_summary(current,groups),sort_keys=True))
+              print("BUILD21_BETA_STATE="+json.dumps(audit_beta_state(bid),sort_keys=True))
+          
+          if __name__=="__main__":
+              try:
+                  assign_only_21(secret_safe_client())
+              except BaseException as e:
+                  print("Jan internal assignment did not complete ("+type(e).__name__+"); do not retry automatically.")
+                  sys.exit(1)
+          PY
