@@ -57,8 +57,9 @@ provided JSON manifest and verify the matching GGUF from **On My iPhone**.
 The JSON contains `schema_version` (1), `model_id`, `source_revision`,
 `filename`, `bytes` and the lowercase `sha256`. Use a manifest from the
 trusted Model Lab. The screen verifies integrity, samples footprint and
-thermal state, and leaves the selected file untouched. Imported candidate
-generation is a separate task. The Jan and historical baseline entry points
+thermal state, and leaves the selected file untouched. For the allowlisted
+Qwen 2B Q6 and research-only Typixa Mini Q4 files, use **Open offline chat**.
+The Jan and historical baseline entry points
 remain in the model picker.
 
 For an unsigned iPhone SDK check with the existing device-only llama
@@ -73,3 +74,48 @@ xcodebuild -project K2PhoneProbe.xcodeproj -scheme K2PhoneProbe \
 The compiled research app still requires a paired physical iPhone and Apple
 Development signing for installation. The exact historical baseline route
 also requires its complete matching GGUF.
+
+
+#### Imported offline chat
+
+Transfer one manifest and its exact local GGUF to Files under **On My
+iPhone**. The two checked-in manifests bind the existing Lab filenames,
+lengths and SHA-256 values. The Qwen manifest names the [quantization
+publisher revision](https://huggingface.co/bartowski/Qwen_Qwen3.5-2B-GGUF/tree/7d26695454df6de5fbcce2e58681e62dae06ce43).
+The Mini file derives from the earlier lab SFT research run. Keep it
+private for research.
+
+- [Qwen Q6 manifest](tests/candidate-qwen2b-q6.json)
+- [Mini Q4 manifest](tests/candidate-typixa-mini-q4.json)
+
+Choose **Verify a candidate** from the model picker. After verification,
+tap **Open offline chat**, then load the model. Loading stages a protected
+temporary file while it verifies each chunk. Only bytes matching a
+runtime-pinned allowlist can reach model loading. Allow free local
+storage for an extra copy of the model. Choose a smaller candidate if
+the process headroom check declines loading. Q4 is the first test for
+lower-RAM devices, with actual 4 GB compatibility still unverified.
+
+The chat uses Qwen's native text-only non-thinking framing, 1,024 tokens
+of context, a 192-token generation ceiling, a 64-token prompt batch,
+and seed 42. The oldest complete turns are dropped to fit the context.
+Chat messages are session-only and no prompt is sent to a network
+service. You can stop generation or unload the model from chat.
+Backgrounding or an iOS memory warning unloads it. Unloading releases
+the app's temporary copy. Keep the model open while testing.
+
+**Chat options → Measurements** reports prompt and output tokens,
+sampled first answer-token latency, time until the full response is
+ready, decode throughput, sampled process footprint and thermal state.
+The interface displays the completed answer. First answer-token latency
+measures when answer text first becomes available in the runtime.
+Sampled peak footprint can miss allocations between measurements.
+Battery discharge and pressure behavior require separate device
+sessions. See the [Qwen text template](https://huggingface.co/Qwen/Qwen3.5-2B/blob/15852e8c16360a2fea060d615a32b45270f8a8fc/chat_template.jinja).
+
+Run the fixture checks on a Mac without loading any weights:
+
+```sh
+swiftc Probe/CandidateProbe.swift Probe/ImportedChat.swift tests/ImportedSmoke.swift -o /tmp/imported-probe-smoke
+/tmp/imported-probe-smoke
+```

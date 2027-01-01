@@ -1,0 +1,8 @@
+{
+  "schema_version": 1,
+  "model_id": "qwen35-2b-q6",
+  "source_revision": "7d26695454df6de5fbcce2e58681e62dae06ce43",
+  "filename": "Qwen3.5-2B-Q6_K.gguf",
+  "bytes": 1700990048,
+  "sha256": "10de944d266877d80281f480b581dc1b9b8d2e72102e4e7e4b30a33f8d07c2de"
+}

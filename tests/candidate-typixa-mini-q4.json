@@ -1,0 +1,8 @@
+{
+  "schema_version": 1,
+  "model_id": "typixa-mini-2b-direct-q4",
+  "source_revision": "typixa-mini-2b-sft-v3-direct-q4",
+  "filename": "Typixa-Mini-2B-direct-Q4_K_M.gguf",
+  "bytes": 1285213216,
+  "sha256": "8ed98873d7ef9531af876987793d8eab0294671cbc9168ceee51911a1df1439c"
+}

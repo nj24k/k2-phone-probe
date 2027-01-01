@@ -43,7 +43,8 @@ struct CandidateManifest: Decodable, Sendable {
         }
     }
 
-    func verify(_ url: URL, progress: @Sendable (UInt64) throws -> Void) throws {
+    func verify(_ url: URL, copyingTo output: FileHandle? = nil,
+                progress: @Sendable (UInt64) throws -> Void) throws {
         guard url.lastPathComponent == filename else {
             throw CandidateError("Choose \(filename) from Files.")
         }
@@ -56,6 +57,7 @@ struct CandidateManifest: Decodable, Sendable {
             }
             var hash = SHA256()
             hash.update(data: header)
+            try output?.write(contentsOf: header)
             var offset: UInt64 = 4
             try progress(offset)
             while offset < bytes {
@@ -66,6 +68,7 @@ struct CandidateManifest: Decodable, Sendable {
                         throw CandidateError("The GGUF ended before its expected length.")
                     }
                     hash.update(data: block)
+                    try output?.write(contentsOf: block)
                     return UInt64(block.count)
                 }
                 offset += read
@@ -131,6 +134,7 @@ private struct CandidateReceipt: Sendable {
     let seconds: TimeInterval
     let start: DeviceSample
     let end: DeviceSample
+    let selectedFile: URL
 }
 
 struct CandidateProbeView: View {
@@ -199,6 +203,17 @@ struct CandidateProbeView: View {
                     LabeledContent("Verification time", value: String(format: "%.1f s", receipt.seconds))
                     LabeledContent("Process footprint", value: "\(DeviceSample.format(receipt.start.footprint)) → \(DeviceSample.format(receipt.end.footprint))")
                     LabeledContent("Thermal state", value: "\(receipt.start.thermal) → \(receipt.end.thermal)")
+                    if let profile = CandidateGPTProfile.select(manifest) {
+                        NavigationLink {
+                            ImportedChatView(manifest: manifest, profile: profile, file: receipt.selectedFile)
+                        } label: {
+                            Label("Open offline chat", systemImage: "bubble.left.and.bubble.right")
+                        }
+                    } else {
+                        Text("Generation is available for the pinned Qwen 2B and Typixa Mini Q4 files.")
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                    }
                 } header: {
                     Text("Verification result")
                 } footer: {
@@ -217,7 +232,7 @@ struct CandidateProbeView: View {
             } header: {
                 Text("Current device reading")
             } footer: {
-                Text("The check streams file bytes. Inference requires a separate model test.")
+                Text("The check reads the file in bounded chunks. Opening chat stages a verified private copy.")
             }
         }
         .navigationTitle("Candidate check")
@@ -257,7 +272,7 @@ struct CandidateProbeView: View {
             }
             try Task.checkCancellation()
             return CandidateReceipt(seconds: ProcessInfo.processInfo.systemUptime - started,
-                                    start: start, end: DeviceSample())
+                                    start: start, end: DeviceSample(), selectedFile: file)
         }
         worker = task
         Task { @MainActor in
