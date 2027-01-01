@@ -49,3 +49,27 @@ and inspected in 1 MiB chunks, not held in memory. The build's app ID is the
 internal probe; it does not change production Typixa or publish to the store.
 
 Source: https://huggingface.co/janhq/Jan-v3.5-4B-gguf
+
+### Typixa One candidate file check
+
+Use **Candidate check** in the isolated model picker to inspect a locally
+provided JSON manifest and verify the matching GGUF from **On My iPhone**.
+The JSON contains `schema_version` (1), `model_id`, `source_revision`,
+`filename`, `bytes` and the lowercase `sha256`. Use a manifest from the
+trusted Model Lab. The screen verifies integrity, samples footprint and
+thermal state, and leaves the selected file untouched. Imported candidate
+generation is a separate task. The Jan and historical baseline entry points
+remain in the model picker.
+
+For an unsigned iPhone SDK check with the existing device-only llama
+XCFramework and without the unavailable bundled historical GGUF:
+
+```sh
+xcodebuild -project K2PhoneProbe.xcodeproj -scheme K2PhoneProbe \
+  -destination 'generic/platform=iOS' CODE_SIGNING_ALLOWED=NO \
+  EXCLUDED_SOURCE_FILE_NAMES=typixa-v2.gguf build
+```
+
+The compiled research app still requires a paired physical iPhone and Apple
+Development signing for installation. The exact historical baseline route
+also requires its complete matching GGUF.

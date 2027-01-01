@@ -12,6 +12,9 @@ struct K2PhoneProbeApp: App {
                         NavigationLink("Jan v3.5 4B") { JanProbeView() }
                         NavigationLink("Typixa · build 17 baseline") { QwenProbeView() }
                     }
+                    Section("Lab tools") {
+                        NavigationLink("Verify a candidate") { CandidateProbeView() }
+                    }
                     Text("Choose one model at a time. Jan starts with its own empty chat.").font(.footnote)
                 }.navigationTitle("K2 Phone Probe")
             }
