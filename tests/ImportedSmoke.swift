@@ -34,6 +34,9 @@ import Foundation
                                        filename: "Qwen3.5-2B-Q6_K.gguf", bytes: 1_700_990_048,
                                        sha256: "10de944d266877d80281f480b581dc1b9b8d2e72102e4e7e4b30a33f8d07c2de")
         assert(CandidateGPTProfile.select(pinned)?.name == "Qwen 2B · Q6")
+        let core = try CandidateManifest.load(URL(fileURLWithPath: "tests/candidate-typixa-one-core-q4.json"))
+        assert(CandidateGPTProfile.select(core)?.name == "Typixa One Core · Q4")
+
         try payload.write(to: gguf)
         try Data().write(to: stage)
         let handle = try FileHandle(forWritingTo: stage)

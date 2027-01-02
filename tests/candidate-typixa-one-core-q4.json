@@ -1,0 +1,8 @@
+{
+  "schema_version": 1,
+  "model_id": "typixa-one-core-r1-q4",
+  "source_revision": "typixa-one-core-research-pilot-v1-checkpoint-26",
+  "filename": "typixa-one-core-r1-Q4_K_M.gguf",
+  "bytes": 1285213152,
+  "sha256": "765632f22c693fed427ac09874635584bcfc7c1a13b4121e2e6134cf1ca9fa0f"
+}

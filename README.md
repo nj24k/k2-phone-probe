@@ -79,7 +79,7 @@ also requires its complete matching GGUF.
 #### Imported offline chat
 
 Transfer one manifest and its exact local GGUF to Files under **On My
-iPhone**. The two checked-in manifests bind the existing Lab filenames,
+iPhone**. The checked-in manifests bind the existing Lab filenames,
 lengths and SHA-256 values. The Qwen manifest names the [quantization
 publisher revision](https://huggingface.co/bartowski/Qwen_Qwen3.5-2B-GGUF/tree/7d26695454df6de5fbcce2e58681e62dae06ce43).
 The Mini file derives from the earlier lab SFT research run. Keep it
@@ -87,6 +87,7 @@ private for research.
 
 - [Qwen Q6 manifest](tests/candidate-qwen2b-q6.json)
 - [Mini Q4 manifest](tests/candidate-typixa-mini-q4.json)
+- [Typixa One Core Q4 manifest](tests/candidate-typixa-one-core-q4.json). Internal research checkpoint, step 26.
 
 Choose **Verify a candidate** from the model picker. After verification,
 tap **Open offline chat**, then load the model. Loading stages a protected

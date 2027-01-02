@@ -11,6 +11,8 @@ struct CandidateGPTProfile: Sendable {
              sha256: "10de944d266877d80281f480b581dc1b9b8d2e72102e4e7e4b30a33f8d07c2de"),
         Self(name: "Typixa Mini · Q4", modelID: "typixa-mini-2b-direct-q4", bytes: 1_285_213_216,
              sha256: "8ed98873d7ef9531af876987793d8eab0294671cbc9168ceee51911a1df1439c"),
+        Self(name: "Typixa One Core · Q4", modelID: "typixa-one-core-r1-q4", bytes: 1285213152,
+             sha256: "765632f22c693fed427ac09874635584bcfc7c1a13b4121e2e6134cf1ca9fa0f"),
     ]
 
     static func select(_ manifest: CandidateManifest) -> Self? {
